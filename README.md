@@ -1,5 +1,7 @@
 # شاشة التراويح · Tarawih Display
 
+**Live:** <https://tarawih-display.vercel.app>
+
 > Shows the verse the imam is reciting, live on the mosque TV or projector during Tarawih. Warsh and Hafs. No server, no account, and it works offline after one download.
 
 **Author:** Oussama Elhadji (`@Bosaj`) <oussousselhadji@gmail.com>.

@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
 import { AyahView } from './AyahView.tsx'
+import { FitText } from './FitText.tsx'
 import type { Corpus } from '../lib/corpus.ts'
 import { STRINGS, type Lang } from '../lib/i18n.ts'
 import type { ScreenState } from '../lib/link.ts'
@@ -42,14 +43,14 @@ export function ScreenBody({ corpus, state, lang, preview = false, scale = 1 }: 
         <AyahView text={text} token={state.token} fontClass={fontClass} compact={preview} scale={scale} />
       </main>
       {meaning && (
-        <p key={`m${state.ayah}`} className="screen-translation ayah-enter" dir="ltr" lang={state.translation}>
+        <FitText key={`m${state.ayah}`} className="screen-translation ayah-enter" dir="ltr" lang={state.translation}>
           {meaning}
-        </p>
+        </FitText>
       )}
       {next && (
-        <p className={`screen-next ${fontClass}`} dir="rtl" lang="ar">
+        <FitText className={`screen-next ${fontClass}`} dir="rtl" lang="ar">
           {next[4]}
-        </p>
+        </FitText>
       )}
     </div>
   )

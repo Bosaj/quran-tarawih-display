@@ -6,6 +6,8 @@ CONFIG_DIR="$HOME/.config/tarawih"
 LINK="$(head -n 1 "$CONFIG_DIR/screen-link")"
 SERVER="${LINK%%/\?k=*}"
 BROWSER="${CHROMIUM:-$(command -v chromium || command -v chromium-browser)}"
+# more browser options, separated by spaces
+read -r -a EXTRA <<<"${CHROMIUM_EXTRA:-}"
 
 while true; do
   # The Pi often starts before the mosque computer. Without this wait it would show a browser error.
@@ -19,7 +21,7 @@ while true; do
     --hide-crash-restore-bubble \
     --disable-features=Translate \
     --password-store=basic \
-    ${CHROMIUM_EXTRA:-} \
+    "${EXTRA[@]}" \
     "$LINK"
   sleep 3
 done

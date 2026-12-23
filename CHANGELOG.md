@@ -17,6 +17,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - `npm run lan` leaves out networks that exist only inside the computer, and says so when its port is in use.
 
 ### Fixed
+- The end of a long translation (52 verses in French) or of a long next ayah (36 verses) was hidden. The type now gets smaller until all of it shows.
 - A display keeps trying when the network drops while it loads, instead of staying empty.
 
 ### Security

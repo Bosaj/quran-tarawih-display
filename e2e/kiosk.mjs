@@ -135,6 +135,31 @@ for (const [name, viewport] of [['16:9', { width: 1280, height: 720 }], ['4:3', 
 }
 check('no word is cut at the edge, on wide, square and upright screens, at 100% and 150%', cut.length === 0, cut.slice(0, 6).join(', '))
 
+// The translation and the next ayah show their last word too, even for the longest ayat
+const long = ayahs.map((r, i) => [i, r[4].length]).sort((a, b) => b[1] - a[1]).slice(0, 14).map(([i]) => i)
+const hidden = []
+let smallest = Infinity
+for (const [name, viewport] of [['16:9', { width: 1920, height: 1080 }], ['4:3', { width: 1024, height: 768 }]]) {
+  const page = await open('', viewport)
+  for (const translation of ['fr', 'en']) {
+    for (const i of long) {
+      send({ ayah: i, token: 1, translation, showNext: true })
+      await page.locator(`[data-ref="${ayahs[i][0]}:${ayahs[i][1]}"]`).waitFor()
+      send({ ayah: i - 1, token: 1, translation, showNext: true })
+      await page.locator(`[data-ref="${ayahs[i - 1][0]}:${ayahs[i - 1][1]}"] .screen-next`).waitFor()
+      const nextOut = await page.evaluate(() => ((e) => e.scrollHeight - e.clientHeight)(document.querySelector('.screen-next')))
+      send({ ayah: i, token: 1, translation, showNext: true })
+      await page.locator(`[data-ref="${ayahs[i][0]}:${ayahs[i][1]}"] .screen-translation`).waitFor()
+      const [out, size] = await page.evaluate(() => ((e) => [e.scrollHeight - e.clientHeight, parseFloat(getComputedStyle(e).fontSize) / innerHeight])(document.querySelector('.screen-translation')))
+      smallest = Math.min(smallest, size)
+      if (nextOut > 1 || out > 1) hidden.push(`${name} ${translation} ${ayahs[i][0]}:${ayahs[i][1]} (${nextOut}, ${out})`)
+    }
+  }
+  if (name === '16:9') await page.screenshot({ path: `${OUT}/kiosk-long.png` })
+  await page.context().close()
+}
+check('no translation and no next ayah loses its end', hidden.length === 0, hidden.slice(0, 5).join(', ') || `smallest type ${(smallest * 100).toFixed(1)}% of the height`)
+
 // The small shift against marks must not add scroll bars
 await tv.evaluate(() => (document.querySelector('.screen > div').style.transform = 'translate(2px, 2px)'))
 check('the protection shift adds no scroll bar', await tv.evaluate(() => { const e = document.scrollingElement; return e.scrollWidth <= e.clientWidth && e.scrollHeight <= e.clientHeight }))

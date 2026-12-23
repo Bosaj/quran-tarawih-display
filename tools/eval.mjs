@@ -6,6 +6,7 @@
 //   node tools/eval.mjs warsh-mulk            run one
 //   EVAL_MODEL=... EVAL_WINDOW=8 EVAL_STEP=2  try other settings
 //   EVAL_THREADS=4                            processor cores to use, so that several scenarios can run at once
+//   EVAL_PLACE=1                              the technician chose the surah and verse before the prayer
 //   EVAL_ROOM=mosque                          add the echo of a large hall, background noise and a cheap microphone
 //
 // Transcripts are cached, so re-scoring after a tracker change takes seconds.
@@ -21,6 +22,7 @@ const MODEL = process.env.EVAL_MODEL ?? 'aaqibhabib/whisper-base-ar-quran-onnx'
 const WINDOW = Number(process.env.EVAL_WINDOW ?? 8)
 const STEP = Number(process.env.EVAL_STEP ?? 2)
 const ROOM = process.env.EVAL_ROOM ?? ''
+const PLACE = Boolean(process.env.EVAL_PLACE)
 const THREADS = Number(process.env.EVAL_THREADS ?? 0)
 const SR = 16000
 /** Same cap as the app: a window holds far fewer tokens than this, more means the model is looping. */
@@ -209,6 +211,10 @@ function score(name, sc, { steps, truth, duration }) {
     const skip = s === 1 && sc.riwaya === 'warsh' ? 4 : 0
     return { s, a, word: first + (Math.max(0, kPos - skip) / (kCount - skip)) * count }
   }
+  if (PLACE) {
+    const first = truth.find((r) => r[2] !== 1)
+    tracker.expectAt(corpus.wordAyah[Math.round(trueWord(first[0]).word)])
+  }
   const boundaries = sc.parts.length > 1 ? truth.filter((r, i) => i > 0 && r[2] !== truth[i - 1][2]).map((r) => r[0]) : []
   let firstLock = null
   let shown = 0
@@ -256,7 +262,7 @@ function score(name, sc, { steps, truth, duration }) {
   }
   console.log(JSON.stringify(res))
   for (const w of wrongList.slice(0, 10)) console.log('   WRONG', w)
-  writeFileSync(join(CACHE, `${name}${ROOM ? `-${ROOM}` : ''}-log.json`), JSON.stringify(log))
+  writeFileSync(join(CACHE, `${name}${ROOM ? `-${ROOM}` : ''}${PLACE ? '-place' : ''}-log.json`), JSON.stringify(log))
   return res
 }
 
@@ -266,7 +272,7 @@ for (const [name, sc] of Object.entries(SCENARIOS)) {
   if (only && only !== name) continue
   all.push(score(name, sc, await transcribe(name, sc)))
 }
-console.log(`model=${MODEL} window=${WINDOW}s step=${STEP}s${ROOM ? ` room=${ROOM}` : ''}`)
+console.log(`model=${MODEL} window=${WINDOW}s step=${STEP}s${ROOM ? ` room=${ROOM}` : ''}${PLACE ? ' place chosen' : ''}`)
 // save the degraded sound of a scenario, to listen to it or to play it into e2e/mic.mjs
 if (process.env.EVAL_WAV && only) {
   const { audio } = await loadScenario(SCENARIOS[only])

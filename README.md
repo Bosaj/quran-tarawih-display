@@ -25,7 +25,7 @@ During Tarawih the congregation can't see which verse the imam is reciting. A sc
 1. Plug a laptop into the mosque's sound system (line in or a microphone near a speaker) and into the projector or TV.
 2. Open the app in Chrome or Edge, and choose the riwaya and **On this computer**. The first time, it downloads the model (100–160 MB, which took about 4 minutes in testing). Do this before the prayer: after that it works offline.
 3. Press **Open the display screen**, drag that window to the projector and press `F` for full screen.
-4. Press **Start listening** before the prayer. Choose **Continue from the last place** to pick up from last night.
+4. Press **Start listening** before the prayer. Choose **Continue from the last place** to pick up from last night, or **Choose surah and ayah**. **Detect automatically** works too, but in a hall with an echo it can take long, or never find the place.
    **The screen is far from the laptop?** A TV or a Raspberry Pi on the same network can show it instead: see [`rpi/README.md`](rpi/README.md).
 5. Keep someone near the laptop. Arrow keys or the on-screen buttons correct the verse, `B` hides the screen.
 
@@ -37,7 +37,7 @@ Try it first with **Demo**, which needs no microphone.
 |---|---|
 | **Warsh and Hafs** | Each with its own text, verse division and font from the King Fahd Complex. Warsh is the default. |
 | **Follows the imam** | Finds the place from what it hears, moves ayah by ayah, and shows which words were reached. |
-| **Holds when unsure** | A wrong verse on a mosque screen is worse than a late one, so on noise or doubt the verse stays. |
+| **Holds when unsure** | A wrong verse on a mosque screen is worse than a late one, so on noise or doubt the verse stays. The further a move, the more words it takes. |
 | **Knows the prayer** | Al-Fatiha opens each rak'ah, then it returns to where the imam stopped. Takbir, "سمع الله لمن حمده" and "آمين" are ignored. Repeated refrains go to the next occurrence. |
 | **Projector screen** | The verse as large as it fits, at any resolution. The longest ayah (2:282) turns pages as the imam reaches them. The display stays awake and hides the mouse pointer. |
 | **Technician control** | Previous and next ayah, pause following, hide the screen, show any ayah. A manual correction always wins. |
@@ -63,26 +63,41 @@ Measured with `npm run eval`: real recitations from [EveryAyah](https://everyaya
 
 | Recitation | Length | On the right verse | Within one verse | Wrong | Median lag |
 |---|---|---|---|---|---|
-| Warsh, Ibrahim Al-Dosary: Al-Mulk | 8:39 | 77.5% | 100% | 0% | 1 word |
-| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 8:09 | 80.9% | 100% | 0% | 1 word |
-| Warsh, Ibrahim Al-Dosary: two rak'ahs, with Al-Fatiha before Al-Baqarah 100–110 and 111–118 | 12:36 | 85.7% | 100% | 0% | 0 words |
-| Hafs, Mishary Alafasy: Al-Mulk | 7:23 | 81.4% | 100% | 0% | 0 words |
-| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 8:13 | 66.2% | 100% | 0% | 1 word |
+| Warsh, Ibrahim Al-Dosary: Al-Mulk | 8:39 | 79.8% | 100% | 0% | 0 words |
+| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 8:09 | 81.8% | 100% | 0% | 1 word |
+| Warsh, Ibrahim Al-Dosary: two rak'ahs, with Al-Fatiha before Al-Baqarah 100–110 and 111–118 | 12:36 | 86.0% | 100% | 0% | 0 words |
+| Hafs, Mishary Alafasy: Al-Mulk | 7:23 | 82.4% | 100% | 0% | 0 words |
+| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 8:13 | 71.3% | 100% | 0% | 0 words |
 
 "On the right verse" is limited by the reference: the true position inside a verse is estimated from its length, and the display naturally changes a moment after a verse begins. A step of the 8-second window took about 1.6 s on a laptop CPU in Node. Ar-Rahman's verses are very short, and its opening took 64 s to lock: the tracker waits rather than guess among repeated words.
 
 `e2e/mic.mjs` checks the same chain in a real browser: a Warsh recitation played into Chromium's microphone goes through the AudioWorklet, the Web Worker and the model on WebAssembly, and the display window follows it. On the same laptop in Chromium, a window takes about 1.4 s with several processor cores and 4 to 9 s with one, which is too slow to follow the imam.
 
-**A mosque, rehearsed on one computer:** the same script, with an echo of 2 seconds, noise and a poor microphone added to Al-Mulk, and the display and the phone connected over the network as separate devices. The display took 102 s to show its first verse, 67:3, then showed every verse in order from there, and the phone could hide it and show it again. 
+**A mosque, rehearsed on one computer:** the same script, with an echo of 2 seconds, noise and a poor microphone added to Al-Mulk, and the display and the phone connected over the network as separate devices. The display took 102 s to show its first verse, 67:3, then showed every verse in order from there, and the phone could hide it and show it again.
+
 The same simulated hall, measured with `EVAL_ROOM=mosque npm run eval`:
 
-| Recitation, with echo | On the right verse | Within one verse | Wrong | Median lag |
-|---|---|---|---|---|
-| Warsh, Ibrahim Al-Dosary: Al-Mulk | 68.3% | 94.7% | 5.3% | 1 word |
-| Warsh, Ibrahim Al-Dosary: two rak'ahs | 75.3% | 93.5% | 6.5% | 2 words |
-| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 72.9% | 99.6% | 0.4% | 2 words |
+| Recitation, with echo | First verse shown after | On the right verse | Within one verse | Wrong | Median lag |
+|---|---|---|---|---|---|
+| Warsh, Ibrahim Al-Dosary: Al-Mulk | 30 s | 75.2% | 100% | 0% | 1 word |
+| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 20 s | 77.1% | 100% | 0% | 2 words |
+| Warsh, Ibrahim Al-Dosary: two rak'ahs | 12 s | 81.7% | 95.8% | 4.2% | 1 word |
+| Hafs, Mishary Alafasy: Al-Mulk | 16 s | 77.7% | 100% | 0% | 0 words |
+| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | never: the display stayed empty | – | – | – | – |
 
-**Known fault:** in the last verse of Al-Mulk, one misheard word sent the display to 68:10, in the next surah ([#22](https://github.com/Bosaj/quran-tarawih-display/issues/22)). Until this is fixed, keep someone at the laptop: the arrow keys bring the right verse back.
+**Choose the surah and verse before the prayer.** These are the same recordings, with the echo, when the technician did so (`EVAL_PLACE=1`):
+
+| Recitation, with echo, place chosen | First verse shown after | On the right verse | Within one verse | Wrong | Median lag |
+|---|---|---|---|---|---|
+| Warsh, Ibrahim Al-Dosary: Al-Mulk | 6 s | 75.6% | 100% | 0% | 1 word |
+| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 20 s | 77.1% | 100% | 0% | 2 words |
+| Warsh, Ibrahim Al-Dosary: two rak'ahs | 12 s | 82.9% | 97.8% | 2.2% | 1 word |
+| Hafs, Mishary Alafasy: Al-Mulk | 10 s | 77.5% | 100% | 0% | 0 words |
+| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 62 s | 61.3% | 98.6% | 1.4% | 1 word |
+
+Without that choice, through the echo, Ar-Rahman was never found: too few of its words are recognised, and its refrain is the same in 31 verses, so the display stayed empty rather than guess. What is still wrong in the two rak'ahs is waiting, not jumping. The display stayed on the second verse of Al-Fatiha for 18 seconds too long. When the place was not chosen, it also stayed on the last one for 27 seconds after the imam had begun Al-Baqarah; when it was chosen, for 7 ([#24](https://github.com/Bosaj/quran-tarawih-display/issues/24)).
+
+Before v0.5.1 one misheard word could send the display to another surah ([#22](https://github.com/Bosaj/quran-tarawih-display/issues/22)). Now the further a move, the more words it takes, and a move of more than 12 words must be heard twice in a row. Still, keep someone at the laptop: the arrow keys bring the right verse back.
 
 **What this does not show:** the recordings are from a studio, and the echo is calculated. A real imam in a mosque, with a congregation and a cheap microphone, has not been tested yet. Please try it before relying on it, and report what happens.
 

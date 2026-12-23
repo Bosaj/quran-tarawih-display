@@ -44,7 +44,7 @@ await phone.getByRole('button', { name: 'Show the screen' }).click()
 await screen.getByTestId('screen-ayah').waitFor({ timeout: 5000 })
 check('the phone shows it again', true)
 check('the phone shows where the imam is', (await phone.locator('.card').first().textContent()).length > 3, await phone.locator('.card').first().textContent())
-await phone.screenshot({ path: process.env.SHOT ?? 'remote.png' })
+await phone.screenshot({ path: process.env.SHOT ?? 'e2e/out/remote.png' })
 
 // Without the pairing key, nobody on the network can join the relay
 const relay = new URL(URL_)

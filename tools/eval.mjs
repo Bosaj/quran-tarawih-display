@@ -5,6 +5,7 @@
 //   node tools/eval.mjs                       run every scenario
 //   node tools/eval.mjs warsh-mulk            run one
 //   EVAL_MODEL=... EVAL_WINDOW=8 EVAL_STEP=2  try other settings
+//   EVAL_THREADS=4                            processor cores to use, so that several scenarios can run at once
 //   EVAL_ROOM=mosque                          add the echo of a large hall, background noise and a cheap microphone
 //
 // Transcripts are cached, so re-scoring after a tracker change takes seconds.
@@ -20,6 +21,7 @@ const MODEL = process.env.EVAL_MODEL ?? 'aaqibhabib/whisper-base-ar-quran-onnx'
 const WINDOW = Number(process.env.EVAL_WINDOW ?? 8)
 const STEP = Number(process.env.EVAL_STEP ?? 2)
 const ROOM = process.env.EVAL_ROOM ?? ''
+const THREADS = Number(process.env.EVAL_THREADS ?? 0)
 const SR = 16000
 /** Same cap as the app: a window holds far fewer tokens than this, more means the model is looping. */
 const MAX_TOKENS = 96
@@ -159,7 +161,7 @@ async function transcribe(name, sc) {
   if (existsSync(cacheFile)) return { ...JSON.parse(readFileSync(cacheFile, 'utf8')), truth, duration }
   if (!asr) {
     const { pipeline } = await import('@huggingface/transformers')
-    asr = await pipeline('automatic-speech-recognition', MODEL, { dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'cpu' })
+    asr = await pipeline('automatic-speech-recognition', MODEL, { dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, device: 'cpu', ...(THREADS ? { session_options: { intraOpNumThreads: THREADS } } : {}) })
   }
   const steps = []
   let spent = 0

@@ -71,9 +71,11 @@ Measured with `npm run eval`: real recitations from [EveryAyah](https://everyaya
 
 "On the right verse" is limited by the reference: the true position inside a verse is estimated from its length, and the display naturally changes a moment after a verse begins. A step of the 8-second window took about 1.6 s on a laptop CPU in Node. Ar-Rahman's verses are very short, and its opening took 64 s to lock: the tracker waits rather than guess among repeated words.
 
-`e2e/mic.mjs` checks the same chain in a real browser: a Warsh recitation played into Chromium's microphone goes through the AudioWorklet, the Web Worker and the model on WebAssembly, and the display window follows it (67:1, 3, 4, 7 in the last run). The speed figure above is from Node, not the browser.
+`e2e/mic.mjs` checks the same chain in a real browser: a Warsh recitation played into Chromium's microphone goes through the AudioWorklet, the Web Worker and the model on WebAssembly, and the display window follows it. On the same laptop in Chromium, a window takes about 1.4 s with several processor cores and 4 to 9 s with one, which is too slow to follow the imam.
 
-**What this does not show:** these are clean studio recordings. A real imam in a mosque, with echo, a congregation and a cheap microphone, has not been tested yet. Please try it before relying on it, and report what happens.
+**A mosque, rehearsed on one computer:** the same script, with an echo of 2 seconds, noise and a poor microphone added to Al-Mulk, and the display and the phone connected over the network as separate devices. The display took 102 s to show its first verse, 67:3, then showed every verse in order from there, and the phone could hide it and show it again. `EVAL_ROOM=mosque npm run eval` uses the same simulated hall.
+
+**What this does not show:** the recordings are from a studio, and the echo is calculated. A real imam in a mosque, with a congregation and a cheap microphone, has not been tested yet. Please try it before relying on it, and report what happens.
 
 ## The text
 

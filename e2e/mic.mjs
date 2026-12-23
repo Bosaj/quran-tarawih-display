@@ -13,7 +13,7 @@ const SURAH = process.env.EXPECT ?? '67'
 const MINUTES = Number(process.env.MINUTES ?? 6)
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${WAV}`, '--autoplay-policy=no-user-gesture-required', ...(process.env.GPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan'] : [])],
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${WAV}`, '--autoplay-policy=no-user-gesture-required'],
 })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US', permissions: ['microphone'] })
 const panel = await ctx.newPage()
@@ -59,7 +59,7 @@ while (Date.now() < deadline) {
     seen.push(ref)
     if (!locked) locked = Math.round((Date.now() - t0) / 1000)
     console.log(`${Math.round((Date.now() - t0) / 1000)}s  screen shows ${ref}`)
-    await screen.screenshot({ path: process.env.SHOT ?? 'mic-screen.png' })
+    await screen.screenshot({ path: process.env.SHOT ?? 'e2e/out/mic-screen.png' })
   }
   if (seen.length >= Number(process.env.VERSES ?? 5)) break
 }

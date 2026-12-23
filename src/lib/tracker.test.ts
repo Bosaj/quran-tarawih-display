@@ -169,6 +169,75 @@ describe('following the imam', () => {
     expect(t.state.status).toBe('uncertain')
   })
 
+  it('does not leave the last verse of a surah on one misheard word', () => {
+    // Heard at the end of Al-Mulk through the echo of a hall: the display went to 68:10 and stayed there (#22)
+    const t = new AyahTracker(warsh)
+    recite(t, spoken(warsh, 67, 29, 29))
+    t.hear('فَسَتَعْلَمُونَ مَنْ هُمَ فِي ضَلَالٍ مُبِينٍ')
+    t.hear('يَعْلَمُونَ مَنْ وَفِي ضَلَالٍ مُبِينٍ')
+    const held = t.state.pos
+    for (const heard of ['أُولَ', 'الم', 'أُولَاءِ مُنْذَرَانِ', 'أُولَاءِ مُنْتَصْبَحَةٌ', 'يَوْمَ يَرْمُونَ', 'إِنُّوا لِنَرْبَحَاءُكُمْ']) {
+      t.hear(heard)
+      expect(warsh.ayahs[t.state.ayah]?.[0], heard).toBe(67)
+      expect(Math.abs(t.state.pos - held), heard).toBeLessThanOrEqual(12)
+    }
+    t.hear('أَلَاؤُكُمْ غَوْرٌ فَمَنْ يَادِيكُمْ')
+    t.hear('فَمَنْ يَأْتِيكُمْ بِمَاءٍ')
+    expect(t.state.pos).toBeGreaterThan(held) // and it goes on with the imam
+    expect(ref(warsh, t.state.ayah)).toBe('67:31') // the last one: Warsh counts 31 verses in Al-Mulk
+  })
+
+  it('never changes surah, nor moves far, on one or two words, wherever the imam is', () => {
+    for (const c of [warsh, hafs]) {
+      for (let i = 0; i < c.ayahs.length - 1; i += 97) {
+        const last = c.ayahStart[i + 1]! - 1
+        // One and two words taken from what follows, up to 70 words ahead: the most tempting mistake
+        for (const [far, count] of [[2, 1], [9, 1], [40, 1], [5, 2], [25, 2], [60, 2]] as const) {
+          const t = new AyahTracker(c)
+          t.jumpTo(i)
+          t.hear(c.words.slice(Math.max(0, last - 7), last + 1).join(' '))
+          const from = t.state
+          t.hear(c.words.slice(last + far, last + far + count).join(' '))
+          expect(c.ayahs[t.state.ayah]?.[0], `${ref(c, i)} +${far}`).toBe(c.ayahs[from.ayah]?.[0])
+          expect(t.state.pos - from.pos, `${ref(c, i)} +${far}`).toBeLessThanOrEqual(12)
+        }
+      }
+    }
+  })
+
+  it('makes a long step only when it is heard twice in a row', () => {
+    const t = new AyahTracker(warsh)
+    recite(t, spoken(warsh, 67, 1, 3))
+    const from = t.state.pos
+    const later = warsh.words.slice(from + 30, from + 50)
+    t.hear(later.slice(0, 6).join(' '))
+    expect(t.state.pos).toBe(from) // once: a mistake of the recogniser looks the same
+    t.hear(later.slice(1, 7).join(' '))
+    expect(t.state.pos).toBe(from + 36)
+  })
+
+  it('stays on a verse when one window sounds like a later one that begins the same way', () => {
+    // 2:10 and 2:12 both begin with وإذا قيل لهم; the echo made the first sound like the second
+    const t = new AyahTracker(warsh)
+    recite(t, spoken(warsh, 2, 8, 9))
+    t.hear('وَإِذَا قِيلَ لَهُمْ لَا تُؤْمِنُوا فِي الْعَصِ قَامِرِينَ')
+    expect(warsh.ayahs[t.state.ayah]?.[1]).toBeLessThanOrEqual(10)
+    expect(ref(warsh, recite(t, spoken(warsh, 2, 10, 10)).ayah)).toBe('2:10')
+  })
+
+  it('follows Al-Fatiha when the echo leaves two words of a window', () => {
+    const t = new AyahTracker(warsh)
+    recite(t, spoken(warsh, 1, 1, 2))
+    t.hear('إِذْ إِلَى الصِّرَاطَ الْمُسْتَقِيمَ')
+    expect(ref(warsh, t.state.ayah)).toBe('1:5')
+  })
+
+  it('goes on to the next surah once enough of it is heard', () => {
+    const t = new AyahTracker(warsh)
+    recite(t, spoken(warsh, 67, 30, 31))
+    expect(ref(warsh, recite(t, spoken(warsh, 68, 1, 3)).ayah)).toBe('68:3')
+  })
+
   it('follows a repeated passage back only on solid evidence', () => {
     const t = new AyahTracker(warsh)
     recite(t, spoken(warsh, 67, 1, 8))

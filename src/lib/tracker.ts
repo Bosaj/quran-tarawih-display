@@ -8,6 +8,8 @@ import { similarity, words as toWords } from './normalize.ts'
  * Rules, in order of importance:
  *  - Never jump on weak evidence. A wrong verse on a mosque screen is worse than a verse that stays
  *    a few seconds too long, so when unsure the tracker holds the last verse.
+ *  - The further the move, the more words it takes. One word heard may be a mistake of the recogniser, and
+ *    almost any word is found again somewhere in the next verses. A long move must be heard twice in a row.
  *  - Prefer continuity: the imam almost always goes on from where he was. Repeated phrases such as
  *    "فبأي آلاء ربكما تكذبان" resolve to the nearest occurrence ahead.
  *  - Each rak'ah opens with Al-Fatiha, then returns to where the recitation stopped.
@@ -38,7 +40,14 @@ const WORD_MATCH = 0.7
 const WORD_FLOOR = 0.5
 const GAP_REFERENCE = 0.6 // the recogniser missed a word of the text
 const GAP_HEARD = 0.75 // the recogniser produced a word that isn't in the text
-const AHEAD = 70
+/** How many words forward the display may go, by the number of words recognised (none, one, two...). */
+const REACH = [0, 3, 12, 30, 70]
+const AHEAD = REACH.at(-1)!
+/** Up to here a move is a small step: two words are enough. Beyond it, a move must be heard twice. */
+const CLOSE = REACH[2]!
+const CLOSE_WORDS = 2
+/** Words recognised before the display may go on to another surah. */
+const SURAH_WORDS = 3
 const BEHIND = 30
 const FOLLOW_SCORE = 0.5
 const FOLLOW_WORDS = 3
@@ -154,6 +163,8 @@ export class AyahTracker {
   /** Where the running recitation stands, kept while the imam recites Al-Fatiha. */
   private anchor = -1
   private misses = 0
+  /** Where the last words pointed, when that was too far to believe at once; -1 otherwise. */
+  private pending = -1
   private confidence = 0
   private status: TrackerStatus = 'searching'
   private lastKey = ''
@@ -176,6 +187,7 @@ export class AyahTracker {
     this.status = 'locked'
     this.confidence = 1
     this.misses = 0
+    this.pending = -1
     this.lastKey = ''
   }
 
@@ -191,6 +203,7 @@ export class AyahTracker {
     this.status = 'searching'
     this.confidence = 0
     this.misses = 0
+    this.pending = -1
     this.lastKey = ''
   }
 
@@ -217,25 +230,61 @@ export class AyahTracker {
     return pos >= 0 && pos <= this.fatihaEnd
   }
 
+  /**
+   * Best placement around `here`, no further ahead than the words recognised allow. When a placement is
+   * too far for its evidence, look again closer: the imam may well be there.
+   */
+  private fitNear(heard: string[], here: number): Fit {
+    let last = Infinity
+    for (;;) {
+      const fit = fitWindow(this.corpus, heard, here - BEHIND, Math.min(last, here + AHEAD) + 1, here)
+      const limit = this.furthest(here, fit.matched)
+      if (fit.end <= limit) return fit
+      last = limit
+    }
+  }
+
+  /** The last word the display may reach from `here` when `matched` words were recognised. */
+  private furthest(here: number, matched: number): number {
+    const { ayahs, ayahStart, surahStart, wordAyah, words } = this.corpus
+    const limit = here + (REACH[matched] ?? AHEAD)
+    if (matched >= SURAH_WORDS) return limit
+    const next = surahStart[(ayahs[wordAyah[here]!]?.[0] ?? 114) + 1]
+    return Math.min(limit, (next === undefined ? words.length : ayahStart[next]!) - 1)
+  }
+
   /** Try to continue locally. Returns true when the words fit near the current position. */
   private follow(heard: string[]): boolean {
     const here = this.pos
-    let fit = fitWindow(this.corpus, heard, here - BEHIND, here + AHEAD, here)
+    let from = here
+    let fit = this.fitNear(heard, here)
     // Near the end of Al-Fatiha the imam is about to return to where he stopped.
     if (this.inFatiha(here) && this.anchor >= 0) {
       const back = fitWindow(this.corpus, heard, this.anchor - 4, this.anchor + AHEAD, this.anchor)
-      if (back.matched >= FOLLOW_WORDS && back.score > fit.score) fit = back
+      if (back.matched >= FOLLOW_WORDS && back.score > fit.score) {
+        fit = back
+        from = this.anchor
+      }
     }
-    const needed = Math.min(FOLLOW_WORDS, heard.length)
+    const ahead = fit.end - from
+    const needed = Math.min(ahead >= 0 && ahead <= CLOSE ? CLOSE_WORDS : FOLLOW_WORDS, heard.length)
     if (fit.score >= FOLLOW_SCORE && fit.matched >= needed) {
       // Going back means the imam repeated a passage: only believe it on stronger evidence.
       if (fit.end < here && !this.inFatiha(fit.end) && fit.matched < JUMP_BACK_WORDS) {
+        this.pending = -1
+        this.confidence = fit.score
+        return true
+      }
+      // A long step forward: hold until the next words point there too.
+      if (ahead > CLOSE && (this.pending < 0 || Math.abs(this.pending - fit.end) > CLOSE)) {
+        this.pending = fit.end
         this.confidence = fit.score
         return true
       }
       this.moveTo(fit)
       return true
     }
+    this.pending = -1
     this.misses++
     this.confidence = fit.score
     if (this.misses >= LOST_AFTER) this.status = 'uncertain'
@@ -285,5 +334,6 @@ export class AyahTracker {
     this.status = 'locked'
     this.confidence = fit.score
     this.misses = 0
+    this.pending = -1
   }
 }

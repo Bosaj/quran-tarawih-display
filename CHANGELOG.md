@@ -4,6 +4,14 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-23
+### Fixed
+- **One misheard word could send the display to another surah** (#22). At the end of Al-Mulk, through an echo, the display went from the last verse to 68:10 and stayed there. Now the further a move, the more words it takes: one word moves the display by 3 words at most, two words by 12, and neither can change surah. A move of more than 12 words must be heard twice in a row.
+- Through an echo, the display followed too late when only two words of a window were recognised. Two words are now enough for a small step, in Al-Fatiha too.
+
+### Added
+- `EVAL_PLACE=1` measures the accuracy when the technician chose the surah and verse before the prayer. The README gives both, with an echo: choosing the place matters there (#24).
+
 ## [0.5.0] - 2026-12-23
 ### Added
 - **A screen of its own** (#3): a TV, a mini PC or a Raspberry Pi shows the verse from a link that `npm run lan` prints. The computer with the microphone still does the listening. `rpi/setup-kiosk.sh` prepares a Raspberry Pi: it opens the display at each start, waits for the mosque computer, comes back after a crash, and keeps the screen on.

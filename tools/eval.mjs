@@ -5,6 +5,7 @@
 //   node tools/eval.mjs                       run every scenario
 //   node tools/eval.mjs warsh-mulk            run one
 //   EVAL_MODEL=... EVAL_WINDOW=8 EVAL_STEP=2  try other settings
+//   EVAL_ROOM=mosque                          add the echo of a large hall, background noise and a cheap microphone
 //
 // Transcripts are cached, so re-scoring after a tracker change takes seconds.
 import { execFileSync } from 'node:child_process'
@@ -18,6 +19,7 @@ const CACHE = process.env.EVAL_CACHE ?? join(process.env.TEMP ?? '/tmp', 'tarawi
 const MODEL = process.env.EVAL_MODEL ?? 'aaqibhabib/whisper-base-ar-quran-onnx'
 const WINDOW = Number(process.env.EVAL_WINDOW ?? 8)
 const STEP = Number(process.env.EVAL_STEP ?? 2)
+const ROOM = process.env.EVAL_ROOM ?? ''
 const SR = 16000
 /** Same cap as the app: a window holds far fewer tokens than this, more means the model is looping. */
 const MAX_TOKENS = 96
@@ -56,6 +58,78 @@ function decode(file) {
   return new Float32Array(out.buffer, out.byteOffset, out.length / 4)
 }
 
+/**
+ * A studio recitation as a poor microphone in a large hall might hear it. The echo dies away in 2 seconds and
+ * is as strong as the voice itself, noise is 15 dB under the voice, and only 150 to 5000 Hz gets through.
+ * An approximation to compare settings with, not a recording of a mosque.
+ */
+function inMosque(audio) {
+  let seed = 1
+  const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647) * 2 - 1
+  const DECAY = 2
+  const ir = new Float32Array(DECAY * SR)
+  let energy = 0
+  for (let i = Math.round(0.02 * SR); i < ir.length; i++) {
+    ir[i] = rand() * Math.exp((-6.91 * i) / SR / DECAY)
+    energy += ir[i] ** 2
+  }
+  for (let i = 0; i < ir.length; i++) ir[i] /= Math.sqrt(energy)
+  ir[0] = 1
+  // convolution by blocks, in the frequency domain
+  const N = 1 << 17
+  const fft = (re, im, sign) => {
+    for (let i = 1, j = 0; i < N; i++) {
+      let bit = N >> 1
+      for (; j & bit; bit >>= 1) j ^= bit
+      j ^= bit
+      if (i < j) [re[i], re[j], im[i], im[j]] = [re[j], re[i], im[j], im[i]]
+    }
+    for (let len = 2; len <= N; len <<= 1) {
+      const half = len >> 1
+      for (let k = 0; k < half; k++) {
+        const c = Math.cos((sign * 2 * Math.PI * k) / len)
+        const s = Math.sin((sign * 2 * Math.PI * k) / len)
+        for (let i = k; i < N; i += len) {
+          const xr = re[i + half] * c - im[i + half] * s
+          const xi = re[i + half] * s + im[i + half] * c
+          re[i + half] = re[i] - xr
+          im[i + half] = im[i] - xi
+          re[i] += xr
+          im[i] += xi
+        }
+      }
+    }
+  }
+  const hr = new Float64Array(N)
+  const hi = new Float64Array(N)
+  hr.set(ir)
+  fft(hr, hi, -1)
+  const wet = new Float32Array(audio.length)
+  const block = N - ir.length
+  for (let at = 0; at < audio.length; at += block) {
+    const re = new Float64Array(N)
+    const im = new Float64Array(N)
+    re.set(audio.subarray(at, at + block))
+    fft(re, im, -1)
+    for (let i = 0; i < N; i++) [re[i], im[i]] = [re[i] * hr[i] - im[i] * hi[i], re[i] * hi[i] + im[i] * hr[i]]
+    fft(re, im, 1)
+    for (let i = 0; i < N && at + i < wet.length; i++) wet[at + i] += re[i] / N
+  }
+  const rms = (x) => Math.sqrt(x.reduce((n, v) => n + v * v, 0) / x.length)
+  const level = rms(wet)
+  const noise = level * 10 ** (-15 / 20) * Math.sqrt(3)
+  const low = Math.exp((-2 * Math.PI * 5000) / SR)
+  const high = Math.exp((-2 * Math.PI * 150) / SR)
+  let a = 0
+  let b = 0
+  for (let i = 0; i < wet.length; i++) {
+    a = (1 - low) * (wet[i] + rand() * noise) + low * a
+    b = (1 - high) * a + high * b
+    wet[i] = ((a - b) * 0.05) / level
+  }
+  return wet
+}
+
 async function loadScenario(sc) {
   const chunks = []
   const truth = [] // [startSec, endSec, surah, ayah]
@@ -74,12 +148,12 @@ async function loadScenario(sc) {
     audio.set(c, o)
     o += c.length
   }
-  return { audio, truth, duration: t }
+  return { audio: ROOM === 'mosque' ? inMosque(audio) : audio, truth, duration: t }
 }
 
 let asr
 async function transcribe(name, sc) {
-  const key = createHash('sha1').update(JSON.stringify([sc, MODEL, WINDOW, STEP])).digest('hex').slice(0, 12)
+  const key = createHash('sha1').update(JSON.stringify([sc, MODEL, WINDOW, STEP, ...(ROOM ? [ROOM] : [])])).digest('hex').slice(0, 12)
   const cacheFile = join(CACHE, `${name}-${key}.json`)
   const { audio, truth, duration } = await loadScenario(sc)
   if (existsSync(cacheFile)) return { ...JSON.parse(readFileSync(cacheFile, 'utf8')), truth, duration }
@@ -180,7 +254,7 @@ function score(name, sc, { steps, truth, duration }) {
   }
   console.log(JSON.stringify(res))
   for (const w of wrongList.slice(0, 10)) console.log('   WRONG', w)
-  writeFileSync(join(CACHE, `${name}-log.json`), JSON.stringify(log))
+  writeFileSync(join(CACHE, `${name}${ROOM ? `-${ROOM}` : ''}-log.json`), JSON.stringify(log))
   return res
 }
 
@@ -190,5 +264,10 @@ for (const [name, sc] of Object.entries(SCENARIOS)) {
   if (only && only !== name) continue
   all.push(score(name, sc, await transcribe(name, sc)))
 }
-console.log(`model=${MODEL} window=${WINDOW}s step=${STEP}s`)
+console.log(`model=${MODEL} window=${WINDOW}s step=${STEP}s${ROOM ? ` room=${ROOM}` : ''}`)
+// save the degraded sound of a scenario, to listen to it or to play it into e2e/mic.mjs
+if (process.env.EVAL_WAV && only) {
+  const { audio } = await loadScenario(SCENARIOS[only])
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'f32le', '-ar', String(SR), '-ac', '1', '-i', '-', '-ar', '48000', process.env.EVAL_WAV], { input: Buffer.from(audio.buffer) })
+}
 if (process.env.EVAL_JSON) writeFileSync(process.env.EVAL_JSON, JSON.stringify(all, null, 2))

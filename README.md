@@ -26,6 +26,7 @@ During Tarawih the congregation can't see which verse the imam is reciting. A sc
 2. Open the app in Chrome or Edge, and choose the riwaya and **On this computer**. The first time, it downloads the model (100–160 MB, which took about 4 minutes in testing). Do this before the prayer: after that it works offline.
 3. Press **Open the display screen**, drag that window to the projector and press `F` for full screen.
 4. Press **Start listening** before the prayer. Choose **Continue from the last place** to pick up from last night.
+   **The screen is far from the laptop?** A TV or a Raspberry Pi on the same network can show it instead: see [`rpi/README.md`](rpi/README.md).
 5. Keep someone near the laptop. Arrow keys or the on-screen buttons correct the verse, `B` hides the screen.
 
 Try it first with **Demo**, which needs no microphone.
@@ -41,6 +42,7 @@ Try it first with **Demo**, which needs no microphone.
 | **Projector screen** | The verse as large as it fits, at any resolution. The longest ayah (2:282) turns pages as the imam reaches them. The display stays awake and hides the mouse pointer. |
 | **Technician control** | Previous and next ayah, pause following, hide the screen, show any ayah. A manual correction always wins. |
 | **Phone remote** | `npm run lan` serves the app on the mosque's network, with a remote at `/#/remote`. Open the links it prints: they carry a pairing key, and a device without it can't control the screen. Checked with separate browser contexts (`e2e/lan.mjs`), not yet on a physical phone. |
+| **A screen of its own** | A TV, a mini PC or a Raspberry Pi shows the verse from another link of `npm run lan`. Three themes, text size for the back rows, and a small shift that protects OLED and LED screens. [How to set it up](rpi/README.md). Not yet run on a real Raspberry Pi. |
 | **Translation** | Optional French (Hamidullah) or English (Saheeh International). They follow the Kufi count, and Warsh verses are mapped to the Kufi verses they overlap. |
 | **Ramadan** | Remembers the running place each night for the next. |
 | **Three languages** | Arabic (RTL), French, English on the technician's page. |
@@ -104,10 +106,13 @@ src/lib/recognizers.ts local model, browser speech, demo
 src/lib/whisper.worker.ts  the model, on WebGPU when available, otherwise WebAssembly
 src/lib/engine.ts      recogniser → tracker → screen state, manual corrections
 src/lib/link.ts        keeps the windows and remotes in step
+src/lib/kiosk.ts       options of a display link: theme, size, protection of the screen
 src/components/        the fitted, paged verse and the screen
 src/pages/             Control (technician), Screen (projector), Remote (phone)
 tools/                 build-corpus, verify-corpus, eval, lan-server
-e2e/                   flow.mjs (pages), mic.mjs (real browser microphone), lan.mjs (phone remote)
+rpi/                   a Raspberry Pi as the mosque's screen: setup and start-up scripts
+e2e/                   flow.mjs (pages), lan.mjs (phone), kiosk.mjs (separate screen), pi.mjs (Pi scripts),
+                       mic.mjs (real browser microphone, by hand: it needs a recording)
 ```
 
 ## Getting started
@@ -139,8 +144,9 @@ npm run lan
 - [x] v0.2 — live microphone and current-ayah resolution — [#2](https://github.com/Bosaj/quran-tarawih-display/issues/2)
 - [x] v0.3 — full-screen display — [#9](https://github.com/Bosaj/quran-tarawih-display/issues/9)
 - [x] v0.4 — Warsh and Hafs, translation, continue from last night, phone remote — [#4](https://github.com/Bosaj/quran-tarawih-display/issues/4), [#10](https://github.com/Bosaj/quran-tarawih-display/issues/10), [#11](https://github.com/Bosaj/quran-tarawih-display/issues/11)
+- [x] v0.5 — a screen of its own: TV or Raspberry Pi — [#3](https://github.com/Bosaj/quran-tarawih-display/issues/3)
 - [ ] Test in a real mosque during prayer, and tune on what it shows
-- [ ] Raspberry Pi kiosk image — [#3](https://github.com/Bosaj/quran-tarawih-display/issues/3)
+- [ ] Run it on a real Raspberry Pi and on a physical phone
 
 ---
 

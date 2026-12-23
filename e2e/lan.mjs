@@ -27,6 +27,7 @@ const laptop = await device('', { width: 1280, height: 800 })
 const screen = await device('#/screen', { width: 1280, height: 720 })
 const phone = await device('#/remote', { width: 390, height: 844 })
 
+check('the recognition may use every processor core', await laptop.evaluate(() => crossOriginIsolated))
 await laptop.getByRole('button', { name: 'Next ayah' }).click() // puts the first verse on screen
 await screen.getByTestId('screen-ayah').waitFor({ timeout: 10000 })
 check('a screen on another device receives the verse', true, await screen.getByTestId('screen-ayah').getAttribute('data-ref'))

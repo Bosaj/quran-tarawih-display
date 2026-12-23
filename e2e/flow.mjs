@@ -16,6 +16,8 @@ panel.on('pageerror', (e) => errors.push(String(e)))
 panel.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
 await panel.goto(URL_, { waitUntil: 'networkidle' })
 
+check('the recognition may use every processor core', await panel.evaluate(() => crossOriginIsolated))
+
 // the display window opens from the technician's page and starts idle
 const [screen] = await Promise.all([ctx.waitForEvent('page'), panel.getByRole('button', { name: "Ouvrir l'écran d'affichage" }).click()])
 screen.on('pageerror', (e) => errors.push(String(e)))

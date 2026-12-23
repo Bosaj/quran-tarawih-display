@@ -17,6 +17,8 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 - `npm run lan` leaves out networks that exist only inside the computer, and says so when its port is in use.
 
 ### Fixed
+- **The display fell behind and skipped verses on ordinary laptops.** The recognition ran on the graphics chip whenever there was one, and an Intel chip needs 15 to 21 seconds for a window that its processor finishes in 1.4. It now always runs on the processor, which is also what the published accuracy was measured on.
+- Served by `npm run lan`, the recognition was limited to one processor core (4 to 9 seconds for a window). It now uses several, as on the hosted site.
 - The end of a long translation (52 verses in French) or of a long next ayah (36 verses) was hidden. The type now gets smaller until all of it shows.
 - A display keeps trying when the network drops while it loads, instead of staying empty.
 

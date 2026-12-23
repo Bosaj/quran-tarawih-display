@@ -33,6 +33,10 @@ if (!existsSync(join(ROOT, 'index.html'))) {
 }
 
 const server = createServer((req, res) => {
+  // As on the hosted site (vercel.json). Without these two, the browser gives the recognition a single
+  // processor core: 4 to 9 seconds for a window instead of 1.4, so it falls behind the imam.
+  res.setHeader('cross-origin-opener-policy', 'same-origin')
+  res.setHeader('cross-origin-embedder-policy', 'credentialless')
   let path
   try {
     path = decodeURIComponent(new URL(req.url, 'http://x').pathname)

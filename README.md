@@ -103,7 +103,7 @@ src/lib/normalize.ts   spelling-tolerant word forms, used only for matching
 src/lib/corpus.ts      text → word index, ayah boundaries, word pairs for searching
 src/lib/tracker.ts     the matcher: follow, hold, Al-Fatiha, refrains, repeats
 src/lib/recognizers.ts local model, browser speech, demo
-src/lib/whisper.worker.ts  the model, on WebGPU when available, otherwise WebAssembly
+src/lib/whisper.worker.ts  the model, on the processor (WebAssembly, several cores)
 src/lib/engine.ts      recogniser → tracker → screen state, manual corrections
 src/lib/link.ts        keeps the windows and remotes in step
 src/lib/kiosk.ts       options of a display link: theme, size, protection of the screen

@@ -79,25 +79,18 @@ async function init() {
       postMessage({ type: 'progress', progress: loaded / total })
     }
   }
-  const gpu = 'gpu' in navigator && !!(await (navigator as unknown as { gpu: { requestAdapter(): Promise<unknown> } }).gpu.requestAdapter().catch(() => null))
-  const attempts = gpu
-    ? [
-        { device: 'webgpu', dtype: { encoder_model: 'fp32', decoder_model_merged: 'q8' } },
-        { device: 'wasm', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' } },
-      ]
-    : [{ device: 'wasm', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' } }]
-  for (const attempt of attempts) {
-    try {
-      const options = { ...attempt, revision: REVISION, progress_callback } as unknown as Parameters<typeof pipeline>[2]
-      transcribe = (await pipeline('automatic-speech-recognition', MODEL, options)) as unknown as Transcriber
-      postMessage({ type: 'ready', device: attempt.device })
-      void pump()
-      return
-    } catch (err) {
-      console.warn(`whisper on ${attempt.device} failed`, err)
-    }
+  try {
+    // On the processor, although WebGPU exists. On the graphics chip of an ordinary laptop (Intel), a window took
+    // 15 to 21 seconds, against 1.4 on its processor, so whole verses went by unheard. This is also the exact
+    // model that `npm run eval` measures.
+    const options = { device: 'wasm', dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' }, revision: REVISION, progress_callback }
+    transcribe = (await pipeline('automatic-speech-recognition', MODEL, options as unknown as Parameters<typeof pipeline>[2])) as unknown as Transcriber
+    postMessage({ type: 'ready' })
+    void pump()
+  } catch (err) {
+    console.warn('whisper failed', err)
+    postMessage({ type: 'failed' })
   }
-  postMessage({ type: 'failed' })
 }
 
 self.onmessage = (e: MessageEvent<{ type: 'init' } | { type: 'audio'; pcm: Float32Array }>) => {

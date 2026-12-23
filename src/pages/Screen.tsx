@@ -1,36 +1,29 @@
 import { useEffect, useRef, useState } from 'react'
 import { ScreenBody } from '../components/ScreenBody.tsx'
 import { initialLang } from '../lib/i18n.ts'
-import { computeBurnInOffset, nextKioskTheme, parseKioskConfig, type KioskTheme } from '../lib/kiosk.ts'
+import { burnInOffset, clampScale, nextKioskTheme, parseKioskConfig, type KioskTheme } from '../lib/kiosk.ts'
 import { INITIAL_SCREEN, openLink, type Command, type Link, type ScreenState } from '../lib/link.ts'
 import { useCorpus } from '../lib/useCorpus.ts'
 
-/** The window on the projector or Raspberry Pi kiosk HDMI output. It only shows what the technician's page sends. */
+/** The window on the projector, or a TV or Raspberry Pi of its own. It only shows what the technician's page sends. */
 export function Screen() {
-  const initialKiosk = parseKioskConfig()
-  const [state, setState] = useState<ScreenState>(() =>
-    initialKiosk.mosqueOverride ? { ...INITIAL_SCREEN, mosque: initialKiosk.mosqueOverride } : INITIAL_SCREEN,
-  )
-  const [theme, setTheme] = useState<KioskTheme>(initialKiosk.theme)
-  const [scale, setScale] = useState<number>(initialKiosk.scale)
-  const [minuteTick, setMinuteTick] = useState(0)
+  const [kiosk] = useState(() => parseKioskConfig())
+  const [state, setState] = useState<ScreenState>(INITIAL_SCREEN)
+  const [theme, setTheme] = useState<KioskTheme>(kiosk.theme)
+  const [scale, setScale] = useState(kiosk.scale)
+  const [minute, setMinute] = useState(0)
   const corpus = useCorpus(state.riwaya)
   const link = useRef<Link | null>(null)
-  const [idleCursor, setIdleCursor] = useState(initialKiosk.kiosk)
+  const [idleCursor, setIdleCursor] = useState(kiosk.kiosk)
 
   useEffect(() => {
     const l = openLink((m) => {
-      if (m.type === 'state') {
-        setState((prev) => ({
-          ...m.state,
-          mosque: m.state.mosque || initialKiosk.mosqueOverride || prev.mosque,
-        }))
-      }
+      if (m.type === 'state') setState(m.state)
     })
     link.current = l
     l.send({ type: 'hello' })
     return () => l.close()
-  }, [initialKiosk.mosqueOverride])
+  }, [])
 
   useEffect(() => {
     const send = (command: Command) => link.current?.send({ type: 'command', command })
@@ -40,19 +33,18 @@ export function Screen() {
       if (e.key === 'ArrowRight') send('prev')
       if (e.key === 'b' || e.key === 'B') send('blank')
       if (e.key === 't' || e.key === 'T') setTheme((cur) => nextKioskTheme(cur))
-      if (e.key === '+' || e.key === '=') setScale((s) => Math.min(150, s + 5))
-      if (e.key === '-' || e.key === '_') setScale((s) => Math.max(80, s - 5))
+      if (e.key === '+' || e.key === '=') setScale((s) => clampScale(s + 5))
+      if (e.key === '-' || e.key === '_') setScale((s) => clampScale(s - 5))
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  // Gentle pixel shift every 60s when burn-in protection is active
   useEffect(() => {
-    if (!initialKiosk.burnInProtection) return
-    const interval = setInterval(() => setMinuteTick((t) => t + 1), 60_000)
+    if (!kiosk.burnInProtection) return
+    const interval = setInterval(() => setMinute((n) => n + 1), 60_000)
     return () => clearInterval(interval)
-  }, [initialKiosk.burnInProtection])
+  }, [kiosk.burnInProtection])
 
   // A display must not dim or sleep in the middle of a rak'ah
   useEffect(() => {
@@ -76,36 +68,34 @@ export function Screen() {
     }
   }, [])
 
-  // No mouse pointer over the verse
+  // No mouse pointer over the verse. On a kiosk it is hidden from the start
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>
+    let timer: ReturnType<typeof setTimeout> | undefined
     const moved = () => {
       setIdleCursor(false)
       clearTimeout(timer)
       timer = setTimeout(() => setIdleCursor(true), 2500)
     }
-    moved()
+    if (!kiosk.kiosk) moved()
     window.addEventListener('pointermove', moved)
     return () => {
       clearTimeout(timer)
       window.removeEventListener('pointermove', moved)
     }
-  }, [])
+  }, [kiosk.kiosk])
 
-  const offset = initialKiosk.burnInProtection ? computeBurnInOffset(minuteTick) : { x: 0, y: 0 }
+  const { x, y } = burnInOffset(minute)
 
   return (
     <div
-      data-kiosk={initialKiosk.kiosk ? 'true' : 'false'}
       data-theme={theme}
-      style={{
-        fontSize: scale !== 100 ? `${scale}%` : undefined,
-        transform: offset.x !== 0 || offset.y !== 0 ? `translate(${offset.x}px, ${offset.y}px)` : undefined,
-      }}
-      className={`screen h-dvh w-screen ${idleCursor ? 'cursor-none' : ''}`}
+      className={`screen fixed inset-0 ${idleCursor ? 'cursor-none' : ''}`}
       onDoubleClick={() => void document.documentElement.requestFullscreen?.().catch(() => {})}
     >
-      <ScreenBody corpus={corpus} state={state} lang={initialLang()} />
+      {/* only the inside moves: moving the whole page would add scroll bars */}
+      <div className="h-full w-full" style={{ transform: x || y ? `translate(${x}px, ${y}px)` : undefined }}>
+        <ScreenBody corpus={corpus} state={{ ...state, mosque: state.mosque || kiosk.mosque }} lang={kiosk.lang ?? initialLang()} scale={scale / 100} />
+      </div>
     </div>
   )
 }

@@ -1,79 +1,58 @@
+import type { Lang } from './i18n.ts'
+
 export type KioskTheme = 'oled' | 'emerald' | 'mushaf'
 
 export interface KioskConfig {
   kiosk: boolean
   theme: KioskTheme
+  /** Text size in percent. The verse already fills the screen, so a larger size turns the pages of long ayat sooner. */
   scale: number
   burnInProtection: boolean
-  mosqueOverride?: string
+  /** Shown until the technician's page sends its own mosque name. */
+  mosque: string
+  /** Language of the waiting message. A display on its own has nobody to choose it, so a kiosk starts in Arabic. */
+  lang: Lang | null
 }
 
-const VALID_THEMES: readonly KioskTheme[] = ['oled', 'emerald', 'mushaf']
+const THEMES: readonly KioskTheme[] = ['oled', 'emerald', 'mushaf']
+export const MIN_SCALE = 80
+export const MAX_SCALE = 150
+export const clampScale = (n: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, Math.round(n)))
 
-export function parseKioskConfig(search: string = typeof location !== 'undefined' ? location.search : '', hash: string = typeof location !== 'undefined' ? location.hash : ''): KioskConfig {
-  const hashQueryIndex = hash.indexOf('?')
-  const combinedQuery = hashQueryIndex >= 0 ? `${search}&${hash.slice(hashQueryIndex + 1)}` : search
-  const params = new URLSearchParams(combinedQuery.replace(/^[?&]+/, ''))
-
-  const kioskParam = params.get('kiosk')
-  const kiosk = kioskParam === '1' || kioskParam === 'true'
-
-  const rawTheme = (params.get('theme') ?? 'oled').toLowerCase() as KioskTheme
-  const theme: KioskTheme = VALID_THEMES.includes(rawTheme) ? rawTheme : 'oled'
-
-  const rawScale = Number(params.get('scale') ?? 100)
-  const scale = Number.isFinite(rawScale) ? Math.min(150, Math.max(80, Math.round(rawScale))) : 100
-
-  const burnInParam = params.get('burnin')
-  const burnInProtection = burnInParam ? burnInParam !== '0' && burnInParam !== 'false' : true
-
-  const mosqueOverride = params.get('mosque')?.trim() || undefined
-
+/** Options of a display link, written after the page: #/screen?kiosk=1&theme=emerald&scale=120 */
+export function parseKioskConfig(hash: string = location.hash): KioskConfig {
+  const at = hash.indexOf('?')
+  const params = new URLSearchParams(at >= 0 ? hash.slice(at + 1) : '')
+  const on = (name: string, byDefault: boolean) => (params.has(name) ? !['0', 'false'].includes(params.get(name) ?? '') : byDefault)
+  const kiosk = on('kiosk', false)
+  const theme = (params.get('theme') ?? '').toLowerCase() as KioskTheme
+  const scale = Number(params.get('scale') || 100)
+  const lang = params.get('lang')
   return {
     kiosk,
-    theme,
-    scale,
-    burnInProtection,
-    mosqueOverride,
+    theme: THEMES.includes(theme) ? theme : 'oled',
+    scale: Number.isFinite(scale) ? clampScale(scale) : 100,
+    burnInProtection: on('burnin', true),
+    mosque: params.get('mosque')?.trim() ?? '',
+    lang: lang === 'ar' || lang === 'fr' || lang === 'en' ? lang : kiosk ? 'ar' : null,
   }
 }
 
-/**
- * Computes a gentle 1–2px pixel-shift offset every minute to protect mosque OLED/LED screens
- * during long Tarawih and Qiyam al-Layl prayers.
- */
-export function computeBurnInOffset(minuteTick: number): { x: number; y: number } {
-  const step = ((Math.floor(minuteTick) % 8) + 8) % 8
-  const offsets: readonly [number, number][] = [
-    [0, 0],
-    [1, 0],
-    [2, 1],
-    [1, 2],
-    [0, 2],
-    [-1, 2],
-    [-2, 1],
-    [-1, 0],
-  ]
-  const pair = offsets[step] ?? [0, 0]
-  return { x: pair[0], y: pair[1] }
+const OFFSETS: readonly (readonly [number, number])[] = [
+  [0, 0],
+  [1, 0],
+  [2, 1],
+  [1, 2],
+  [0, 2],
+  [-1, 2],
+  [-2, 1],
+  [-1, 0],
+]
+
+/** Moves the picture by 1 or 2 pixels each minute, so the surah name does not mark an OLED or LED screen over a long prayer. */
+export function burnInOffset(minute: number): { x: number; y: number } {
+  const [x, y] = OFFSETS[Math.floor(minute) % OFFSETS.length] ?? [0, 0]
+  return { x, y }
 }
 
-export function nextKioskTheme(current: KioskTheme): KioskTheme {
-  const idx = VALID_THEMES.indexOf(current)
-  return VALID_THEMES[(idx + 1) % VALID_THEMES.length] ?? 'oled'
-}
-
-export function buildKioskLaunchUrl(
-  baseUrl: string,
-  options: { key?: string | null; theme?: KioskTheme; scale?: number; mosque?: string } = {},
-): string {
-  const url = new URL(baseUrl, 'http://localhost:8787')
-  if (options.key) url.searchParams.set('k', options.key)
-  const hashParams = new URLSearchParams()
-  hashParams.set('kiosk', '1')
-  if (options.theme && options.theme !== 'oled') hashParams.set('theme', options.theme)
-  if (options.scale && options.scale !== 100) hashParams.set('scale', String(options.scale))
-  if (options.mosque?.trim()) hashParams.set('mosque', options.mosque.trim())
-  url.hash = `/screen?${hashParams.toString()}`
-  return url.toString()
-}
+export const nextKioskTheme = (current: KioskTheme): KioskTheme => THEMES[(THEMES.indexOf(current) + 1) % THEMES.length] ?? 'oled'

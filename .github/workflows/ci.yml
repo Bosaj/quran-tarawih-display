@@ -24,3 +24,35 @@ jobs:
       # includes the SHA-256 check of the Qur'an text against what was published
       - run: npm test
       - run: npm run build
+
+  # The pages in a real browser: technician, display window, phone, and a screen of its own
+  screens:
+    name: screens
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: bash -n rpi/setup-kiosk.sh && bash -n rpi/tarawih-screen.sh && shellcheck rpi/*.sh
+      - name: Technician's page and display window
+        run: |
+          npx vite preview --port 5193 --strictPort &
+          curl -fs --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:5193/
+          node e2e/flow.mjs
+      - name: Phone remote
+        run: |
+          LAN_KEY=test-key node tools/lan-server.mjs &
+          curl -fs --retry 20 --retry-connrefused --retry-delay 1 -o /dev/null http://localhost:8787/lan.json
+          node e2e/lan.mjs
+      - name: Link for a TV or a Raspberry Pi
+        run: node e2e/kiosk.mjs
+      - name: Raspberry Pi scripts
+        # openbox: full screen needs a window manager, which the Raspberry Pi desktop has
+        run: |
+          sudo apt-get install -y --no-install-recommends openbox
+          xvfb-run --auto-servernum --server-args='-screen 0 1920x1080x24' bash -c 'openbox & sleep 1; node e2e/pi.mjs'

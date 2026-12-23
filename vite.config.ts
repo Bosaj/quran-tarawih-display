@@ -3,7 +3,12 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
+/** As in vercel.json and tools/lan-server.mjs: lets the recognition use every processor core. */
+const headers = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'credentialless' }
+
 export default defineConfig({
+  server: { headers },
+  preview: { headers },
   plugins: [
     react(),
     tailwindcss(),

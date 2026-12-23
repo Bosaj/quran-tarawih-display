@@ -2,6 +2,9 @@
 // Web Worker → Quran Whisper (onnxruntime-web) → tracker → display window. Downloads the model once.
 //   URL=... CHROME=... WAV=recitation.wav EXPECT=67 node e2e/mic.mjs
 // Make the WAV with ffmpeg at 48 kHz mono, from EveryAyah files. Audio is not kept in the repo.
+//
+// A whole mosque: with URL set to the technician's link of `npm run lan` and SCREEN to its "TV or Raspberry Pi"
+// link, the display and a phone remote are separate devices on the network, and only the relay joins them.
 import { chromium } from 'playwright'
 
 const URL_ = process.env.URL ?? 'http://localhost:5193/'
@@ -10,7 +13,7 @@ const SURAH = process.env.EXPECT ?? '67'
 const MINUTES = Number(process.env.MINUTES ?? 6)
 const browser = await chromium.launch({
   executablePath: process.env.CHROME,
-  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${WAV}`, '--autoplay-policy=no-user-gesture-required', ...(process.env.GPU ? ['--enable-unsafe-webgpu', '--enable-features=Vulkan'] : [])],
+  args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', `--use-file-for-fake-audio-capture=${WAV}`, '--autoplay-policy=no-user-gesture-required'],
 })
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: 'en-US', permissions: ['microphone'] })
 const panel = await ctx.newPage()
@@ -22,7 +25,17 @@ panel.on('console', (m) => {
 })
 panel.on('worker', () => console.log('worker started'))
 await panel.goto(URL_, { waitUntil: 'networkidle' })
-const [screen] = await Promise.all([ctx.waitForEvent('page'), panel.getByRole('button', { name: 'Open the display screen' }).click()])
+/** Another device: its own browser context, so nothing but the network links it to the technician's page. */
+const device = async (url, viewport) => {
+  const page = await (await browser.newContext({ viewport, locale: 'en-US' })).newPage()
+  page.on('pageerror', (e) => errors.push(String(e).slice(0, 300)))
+  await page.goto(url, { waitUntil: 'networkidle' })
+  return page
+}
+const [screen] = process.env.SCREEN
+  ? [await device(process.env.SCREEN, { width: 1920, height: 1080 })]
+  : await Promise.all([ctx.waitForEvent('page'), panel.getByRole('button', { name: 'Open the display screen' }).click()])
+const phone = process.env.SCREEN ? await device(process.env.SCREEN.replace(/#.*/, '#/remote'), { width: 390, height: 844 }) : null
 await screen.waitForLoadState('networkidle')
 await panel.getByRole('radio', { name: /On this computer/ }).click()
 const t0 = Date.now()
@@ -46,14 +59,24 @@ while (Date.now() < deadline) {
     seen.push(ref)
     if (!locked) locked = Math.round((Date.now() - t0) / 1000)
     console.log(`${Math.round((Date.now() - t0) / 1000)}s  screen shows ${ref}`)
-    await screen.screenshot({ path: process.env.SHOT ?? 'mic-screen.png' })
+    await screen.screenshot({ path: process.env.SHOT ?? 'e2e/out/mic-screen.png' })
   }
   if (seen.length >= Number(process.env.VERSES ?? 5)) break
 }
 console.log('first verse after', locked, 's; verses seen:', seen.join(' '))
+let remote = true
+if (phone) {
+  // the imam goes on reciting while someone hides the screen from the back row, then shows it again
+  await phone.getByRole('button', { name: 'Hide the screen' }).click()
+  const hidden = await screen.getByTestId('screen-blank').waitFor({ timeout: 5000 }).then(() => true, () => false)
+  await phone.getByRole('button', { name: 'Show the screen' }).click()
+  const shown = await screen.getByTestId('screen-ayah').waitFor({ timeout: 5000 }).then(() => true, () => false)
+  remote = hidden && shown
+  console.log(remote ? 'PASS: the phone hides and shows the screen while the imam recites' : 'FAIL: phone remote')
+}
 console.log('last heard:', heard.slice(0, 120))
 const right = seen.length > 0 && seen.every((r) => r.startsWith(`${SURAH}:`))
 console.log(right && seen.length >= 3 ? 'PASS: followed the recitation through the microphone' : 'FAIL')
 console.log('page errors:', errors.slice(0, 5))
 await browser.close()
-if (!right || seen.length < 3) process.exit(1)
+if (!right || seen.length < 3 || !remote) process.exit(1)

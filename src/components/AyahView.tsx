@@ -23,7 +23,7 @@ export function pageFor(pages: number[], token: number): number {
  * ahead slightly softer, so the congregation can see the place. An ayah too long to read at the
  * minimum size (Al-Baqarah 282) turns its pages as the imam reaches them.
  */
-export function AyahView({ text, token, fontClass, compact = false }: { text: string; token: number; fontClass: string; compact?: boolean }) {
+export function AyahView({ text, token, fontClass, compact = false, scale = 1 }: { text: string; token: number; fontClass: string; compact?: boolean; scale?: number }) {
   const box = useRef<HTMLDivElement>(null)
   const probe = useRef<HTMLDivElement>(null)
   const tokens = useMemo(() => ayahTokens(text), [text])
@@ -60,14 +60,16 @@ export function AyahView({ text, token, fontClass, compact = false }: { text: st
       p.textContent = tokens.slice(from, from + count).join(' ')
       return p.scrollHeight
     }
-    const max = boxSize.h * MAX_RATIO
-    const min = boxSize.h * MIN_RATIO
+    // A word wider than the box would lose letters at its edge, so the width counts as much as the height
+    const fits = (size: number) => measure(size, tokens.length) <= boxSize.h && p.scrollWidth <= p.clientWidth
+    const max = boxSize.h * MAX_RATIO * scale
+    const min = boxSize.h * MIN_RATIO * scale
     let lo = min
     let hi = max
     if (measure(min, tokens.length) <= boxSize.h) {
       for (let i = 0; i < 8; i++) {
         const mid = (lo + hi) / 2
-        if (measure(mid, tokens.length) <= boxSize.h) lo = mid
+        if (fits(mid)) lo = mid
         else hi = mid
       }
       setFit({ size: lo, pages: [0] })
@@ -82,7 +84,7 @@ export function AyahView({ text, token, fontClass, compact = false }: { text: st
       if (from < tokens.length) pages.push(from)
     }
     setFit({ size: min, pages })
-  }, [tokens, boxSize, fontsReady])
+  }, [tokens, boxSize, fontsReady, scale])
 
   const page = pageFor(fit.pages, token)
   const from = fit.pages[page] ?? 0

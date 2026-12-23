@@ -1,0 +1,2 @@
+# The Raspberry Pi scripts must keep Unix line ends, also when the folder is copied from a Windows computer
+*.sh text eol=lf

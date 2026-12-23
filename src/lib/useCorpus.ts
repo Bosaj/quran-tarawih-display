@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { buildCorpus, type Corpus, type CorpusFile, type RiwayaId } from './corpus.ts'
+import { getJson } from './getJson.ts'
 import type { TranslationId } from './link.ts'
 
 const cache = new Map<RiwayaId, Promise<Corpus>>()
@@ -7,9 +8,7 @@ const cache = new Map<RiwayaId, Promise<Corpus>>()
 export function loadCorpus(riwaya: RiwayaId): Promise<Corpus> {
   let p = cache.get(riwaya)
   if (!p) {
-    p = fetch(`/data/${riwaya}.json`)
-      .then((r) => r.json() as Promise<CorpusFile>)
-      .then(buildCorpus)
+    p = getJson<CorpusFile>(`/data/${riwaya}.json`).then((file) => buildCorpus(file!))
     cache.set(riwaya, p)
   }
   return p
@@ -40,7 +39,7 @@ const translations = new Map<string, Promise<Translation>>()
 function loadTranslation(id: Exclude<TranslationId, 'none'>): Promise<Translation> {
   let p = translations.get(id)
   if (!p) {
-    p = Promise.all([fetch(`/data/tr-${id}.json`).then((r) => r.json() as Promise<string[]>), fetch('/data/warsh-kufi.json').then((r) => r.json() as Promise<[number, number][]>)]).then(([verses, warshToKufi]) => ({ verses, warshToKufi }))
+    p = Promise.all([getJson<string[]>(`/data/tr-${id}.json`), getJson<[number, number][]>('/data/warsh-kufi.json')]).then(([verses, warshToKufi]) => ({ verses: verses!, warshToKufi: warshToKufi! }))
     translations.set(id, p)
   }
   return p

@@ -5,7 +5,8 @@ import { Control } from './pages/Control.tsx'
 import { Remote } from './pages/Remote.tsx'
 import { Screen } from './pages/Screen.tsx'
 
-const route = () => location.hash.replace(/^#\/?/, '')
+/** The page named in the hash. A display link carries options after it: #/screen?kiosk=1&theme=emerald */
+const route = () => location.hash.replace(/^#\/?/, '').split('?')[0]
 
 export function App() {
   const [page, setPage] = useState(route)

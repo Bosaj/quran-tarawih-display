@@ -1,12 +1,14 @@
-import { render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { App } from '../App.tsx'
 import { pageFor } from '../components/AyahView.tsx'
 import { ScreenBody } from '../components/ScreenBody.tsx'
 import { buildCorpus, type CorpusFile } from './corpus.ts'
 import { Engine, progressKey, readProgress } from './engine.ts'
 import { STRINGS, statusLabel } from './i18n.ts'
-import { buildKioskLaunchUrl, computeBurnInOffset, nextKioskTheme, parseKioskConfig } from './kiosk.ts'
+import { getJson } from './getJson.ts'
+import { burnInOffset, parseKioskConfig } from './kiosk.ts'
 import { INITIAL_SCREEN, type ScreenState } from './link.ts'
 import { downsample, type Recognizer, type RecognizerEvents } from './recognizers.ts'
 import { translationFor } from './useCorpus.ts'
@@ -199,41 +201,98 @@ describe('Audio and strings', () => {
   })
 })
 
-describe('Mosque Kiosk Mode and Raspberry Pi Appliance (#3)', () => {
-  it('parses kiosk URL parameters and themes cleanly', () => {
-    const cfg = parseKioskConfig('?k=secret123', '#/screen?kiosk=1&theme=emerald&scale=120&mosque=Al+Qaraouiyine')
-    expect(cfg.kiosk).toBe(true)
-    expect(cfg.theme).toBe('emerald')
-    expect(cfg.scale).toBe(120)
-    expect(cfg.burnInProtection).toBe(true)
-    expect(cfg.mosqueOverride).toBe('Al Qaraouiyine')
-    expect(nextKioskTheme('oled')).toBe('emerald')
-    expect(nextKioskTheme('emerald')).toBe('mushaf')
-    expect(nextKioskTheme('mushaf')).toBe('oled')
+describe('A screen of its own (#3)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    vi.stubGlobal('fetch', async (path: string) => new Response(readFileSync(`public${path}`)))
+  })
+  afterEach(() => {
+    cleanup()
+    location.hash = ''
+    vi.unstubAllGlobals()
+  })
+  const open = (hash: string) => {
+    location.hash = hash
+    return render(<App />)
+  }
+
+  it('opens the display, never the technician page, from a link with options', () => {
+    const { container } = open('#/screen?kiosk=1&theme=emerald&scale=120&mosque=Al+Qaraouiyine')
+    expect(container.querySelector('.screen')).toHaveAttribute('data-theme', 'emerald')
+    expect(container.querySelector('.screen')).toHaveClass('cursor-none')
+    expect(screen.getByTestId('screen-idle')).toHaveTextContent('Al Qaraouiyine')
+    expect(screen.getByTestId('screen-idle')).toHaveTextContent(STRINGS.ar.idleTitle)
+    expect(screen.queryByRole('button')).toBeNull()
   })
 
-  it('computes periodic OLED burn-in pixel offsets and kiosk launch URLs', () => {
-    expect(computeBurnInOffset(0)).toEqual({ x: 0, y: 0 })
-    expect(computeBurnInOffset(2)).toEqual({ x: 2, y: 1 })
-    expect(computeBurnInOffset(8)).toEqual({ x: 0, y: 0 })
-
-    const launchUrl = buildKioskLaunchUrl('http://192.168.1.50:8787/', {
-      key: 'abc',
-      theme: 'emerald',
-      scale: 115,
-      mosque: 'مسجد الحسن الثاني',
-    })
-    expect(launchUrl).toContain('k=abc')
-    expect(launchUrl).toContain('kiosk=1')
-    expect(launchUrl).toContain('theme=emerald')
-    expect(launchUrl).toContain('scale=115')
+  it('still opens the three pages from plain links', () => {
+    expect(open('#/screen').container.querySelector('.screen')).not.toBeNull()
+    cleanup()
+    open('#/remote')
+    expect(screen.getByText(STRINGS.en.remoteWaiting)).toBeInTheDocument()
+    cleanup()
+    open('')
+    expect(screen.getByRole('button', { name: STRINGS.en.startListening })).toBeInTheDocument()
   })
 
-  it('includes Raspberry Pi kiosk systemd units and setup script', () => {
-    const setupScript = readFileSync('rpi/setup-kiosk.sh', 'utf8')
-    const kioskUnit = readFileSync('rpi/tarawih-kiosk.service', 'utf8')
-    expect(setupScript).toContain('tarawih-kiosk.service')
-    expect(kioskUnit).toContain('--kiosk')
-    expect(kioskUnit).toContain('#/screen?kiosk=1')
+  it('changes theme and size with the keyboard, within limits', () => {
+    const { container } = open('#/screen?scale=145')
+    const el = container.querySelector('.screen')!
+    const size = () => (container.querySelector('.screen-body') as HTMLElement).style.getPropertyValue('--screen-scale')
+    const press = (key: string) => fireEvent.keyDown(window, { key })
+    press('t')
+    expect(el).toHaveAttribute('data-theme', 'emerald')
+    press('t')
+    expect(el).toHaveAttribute('data-theme', 'mushaf')
+    press('t')
+    expect(el).toHaveAttribute('data-theme', 'oled')
+    press('+')
+    press('+')
+    expect(size()).toBe('1.5')
+    for (let i = 0; i < 30; i++) press('-')
+    expect(size()).toBe('0.8')
+  })
+
+  it('ignores options it does not know', () => {
+    expect(parseKioskConfig('#/screen')).toEqual({ kiosk: false, theme: 'oled', scale: 100, burnInProtection: true, mosque: '', lang: null })
+    expect(parseKioskConfig('#/screen?kiosk=1&theme=pink&scale=abc&burnin=0&lang=de')).toEqual({ kiosk: true, theme: 'oled', scale: 100, burnInProtection: false, mosque: '', lang: 'ar' })
+    expect(parseKioskConfig('#/screen?kiosk=0&scale=900&lang=fr')).toMatchObject({ kiosk: false, scale: 150, lang: 'fr' })
+  })
+
+  it('moves the picture by two pixels at most and comes back', () => {
+    const seen = Array.from({ length: 9 }, (_, i) => burnInOffset(i))
+    for (const o of seen) expect(Math.max(Math.abs(o.x), Math.abs(o.y))).toBeLessThanOrEqual(2)
+    expect(seen[8]).toEqual(seen[0])
+    expect(new Set(seen.map((o) => `${o.x},${o.y}`)).size).toBe(8)
+  })
+
+  it('keeps trying to load the text while the network is down', async () => {
+    vi.useFakeTimers()
+    const answers = [() => Promise.reject(new TypeError('network')), async () => new Response('busy', { status: 503 }), async () => new Response('[1]')]
+    const fetched = vi.fn(() => answers.shift()!())
+    vi.stubGlobal('fetch', fetched)
+    const got = getJson<number[]>('/data/warsh.json')
+    await vi.advanceTimersByTimeAsync(4000)
+    vi.useRealTimers()
+    expect(await got).toEqual([1])
+    expect(fetched).toHaveBeenCalledTimes(3)
+  })
+
+  it('has readable colours in every theme', () => {
+    const css = readFileSync('src/index.css', 'utf8').replaceAll('\r', '')
+    const vars = (block: string) => Object.fromEntries([...(css.split(block)[1] ?? '').split('}')[0]!.matchAll(/--screen-([a-z]+): (#[0-9a-f]+)/g)].map((m) => [m[1], m[2]!]))
+    const base = { ...vars('.screen,\n.preview {'), accent: '#e3bb6a' }
+    const lum = (hex: string) => {
+      const full = hex.length === 4 ? [...hex.slice(1)].map((c) => c + c).join('') : hex.slice(1)
+      const [r, g, b] = [0, 2, 4].map((i) => parseInt(full.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!
+    }
+    const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    for (const theme of [{}, vars("[data-theme='emerald'] {"), vars("[data-theme='mushaf'] {")]) {
+      const c: Record<string, string> = { ...base, ...theme }
+      expect(Object.keys(c)).toHaveLength(8)
+      for (const k of Object.keys(c)) if (k !== 'bg') expect(contrast(c[k]!, c.bg!), `${c.bg} ${k}`).toBeGreaterThan(4.5)
+      expect(contrast(c.read!, c.bg!)).toBeGreaterThan(contrast(c.ahead!, c.bg!))
+    }
   })
 })

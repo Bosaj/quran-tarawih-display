@@ -1,53 +1,59 @@
 #!/usr/bin/env bash
-# Qur'an Tarawih Display — Mosque Raspberry Pi Kiosk Appliance Provisioning Script (#3)
-# Target OS: Raspberry Pi OS Bookworm (64-bit) on Raspberry Pi 4 / 5
+# Turns a Raspberry Pi (Raspberry Pi OS with desktop, Bookworm or later) into a screen for the mosque.
+# The Pi only displays. The computer with the microphone runs `npm run lan` and prints the link to give here.
+#
+#   bash setup-kiosk.sh 'http://192.168.1.20:8787/?k=KEY#/screen?kiosk=1'
+#
+# Run it again with a new link to change the computer, the key or the options. To undo: bash setup-kiosk.sh --remove
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/quran-tarawih-display}"
-SERVICE_USER="${SERVICE_USER:-pi}"
-PORT="${PORT:-8787}"
-LAN_KEY="${LAN_KEY:-mosque-tarawih-kiosk}"
+CONFIG_DIR="$HOME/.config/tarawih"
+LAUNCHER="$HOME/.local/bin/tarawih-screen"
+AUTOSTART="$HOME/.config/autostart/tarawih-screen.desktop"
 
-echo "[1/5] Installing Chromium kiosk, audio, and Wayland/X11 dependencies..."
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends \
-  chromium \
-  unclutter \
-  alsa-utils \
-  pulseaudio \
-  ca-certificates \
-  curl \
-  git
-
-if ! command -v node >/dev/null 2>&1; then
-  echo "[2/5] Installing Node.js 22 LTS..."
-  curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
-  sudo apt-get install -y nodejs
+if [ "$(id -u)" = 0 ]; then
+  echo "Run this as the user who logs in to the desktop, without sudo." >&2
+  exit 1
 fi
 
-echo "[3/5] Building Qur'an Tarawih Display offline bundle in ${APP_DIR}..."
-if [ ! -d "${APP_DIR}" ]; then
-  sudo mkdir -p "${APP_DIR}"
-  sudo chown "${SERVICE_USER}:${SERVICE_USER}" "${APP_DIR}"
-  git clone https://github.com/Bosaj/quran-tarawih-display.git "${APP_DIR}"
+if [ "${1:-}" = "--remove" ]; then
+  rm -f "$AUTOSTART" "$LAUNCHER" "$CONFIG_DIR/screen-link"
+  echo "Removed. Restart the Pi to get its normal desktop back."
+  exit 0
 fi
 
-cd "${APP_DIR}"
-npm ci
-npm run corpus:verify
-npm run build
-
-echo "[4/5] Installing systemd services for LAN relay and full-screen HDMI kiosk..."
-sudo cp "${APP_DIR}/rpi/tarawih-lan.service" /etc/systemd/system/tarawih-lan.service
-sudo cp "${APP_DIR}/rpi/tarawih-kiosk.service" /etc/systemd/system/tarawih-kiosk.service
-sudo systemctl daemon-reload
-sudo systemctl enable tarawih-lan.service
-sudo systemctl enable tarawih-kiosk.service
-
-echo "[5/5] Disabling Wi-Fi power management and HDMI blanking..."
-if command -v iwconfig >/dev/null 2>&1; then
-  sudo iwconfig wlan0 power off || true
+LINK="${1:-}"
+if [[ ! "$LINK" =~ ^http://[^/[:space:]\"]+/\?k=[A-Za-z0-9_-]+#/screen(\?[^[:space:]\"]*)?$ ]]; then
+  echo "Give the \"TV or Raspberry Pi\" link printed by 'npm run lan', between single quotes:" >&2
+  echo "  bash setup-kiosk.sh 'http://192.168.1.20:8787/?k=KEY#/screen?kiosk=1'" >&2
+  exit 1
 fi
 
-echo "Mosque Raspberry Pi kiosk setup complete."
-echo "Display URL: http://localhost:${PORT}/?k=${LAN_KEY}#/screen?kiosk=1"
+missing=()
+command -v chromium >/dev/null || command -v chromium-browser >/dev/null || missing+=(chromium)
+command -v curl >/dev/null || missing+=(curl)
+if [ ${#missing[@]} -gt 0 ]; then
+  echo "Installing ${missing[*]}..."
+  sudo apt-get update
+  sudo apt-get install -y "${missing[@]}"
+fi
+
+mkdir -p "$CONFIG_DIR" "$(dirname "$LAUNCHER")" "$(dirname "$AUTOSTART")"
+# the link carries the pairing key, so only this user may read it
+(umask 077 && printf '%s\n' "$LINK" >"$CONFIG_DIR/screen-link")
+install -m 755 "$(dirname "${BASH_SOURCE[0]}")/tarawih-screen.sh" "$LAUNCHER"
+cat >"$AUTOSTART" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Tarawih Display
+Exec=$LAUNCHER
+EOF
+
+# The desktop turns the screen off after 10 minutes without a key or a mouse
+if command -v raspi-config >/dev/null; then
+  sudo raspi-config nonint do_blanking 1
+else
+  echo "raspi-config not found: turn screen blanking off yourself."
+fi
+
+echo "Done. Restart the Pi: it will open the display by itself once the mosque computer is on."

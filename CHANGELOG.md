@@ -4,6 +4,27 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+### Added
+- **A screen of its own** (#3): a TV, a mini PC or a Raspberry Pi shows the verse from a link that `npm run lan` prints. The computer with the microphone still does the listening. `rpi/setup-kiosk.sh` prepares a Raspberry Pi: it opens the display at each start, waits for the mosque computer, comes back after a crash, and keeps the screen on.
+- Options in that link, and keys on the display: three themes (black, dark green, dark text on cream), text size from 80% to 150%, the mosque name, the language of the waiting message.
+- A shift of 1 or 2 pixels a minute, so the headings do not mark an OLED or LED screen during long prayers.
+- `EVAL_ROOM=mosque` measures the accuracy with a simulated echo, noise and a cheap microphone.
+- CI now opens every page in a real browser and runs the Raspberry Pi scripts.
+
+### Changed
+- The pairing key of `npm run lan` is kept on the computer (`.lan-key`), so the mosque's screen connects again the next night. `npm run lan -- --new-key` replaces it.
+- `npm run lan` leaves out networks that exist only inside the computer, and says so when its port is in use.
+
+### Fixed
+- **The display fell behind and skipped verses on ordinary laptops.** The recognition ran on the graphics chip whenever there was one, and an Intel chip needs 15 to 21 seconds for a window that its processor finishes in 1.4. It now always runs on the processor, which is also what the published accuracy was measured on.
+- Served by `npm run lan`, the recognition was limited to one processor core (4 to 9 seconds for a window). It now uses several, as on the hosted site.
+- The end of a long translation (52 verses in French) or of a long next ayah (36 verses) was hidden. The type now gets smaller until all of it shows.
+- A display keeps trying when the network drops while it loads, instead of staying empty.
+
+### Security
+- The mosque network relay needs a pairing key and refuses pages from other sites (#17).
+
 ## [0.4.0] - 2026-11-01
 ### Added
 - The app itself, replacing the scaffold's Python stub: a technician's page, a projector screen and a phone remote, in Arabic, French and English.

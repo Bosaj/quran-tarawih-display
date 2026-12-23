@@ -1,4 +1,5 @@
 import type { RiwayaId } from './corpus.ts'
+import { getJson } from './getJson.ts'
 import type { TrackerStatus } from './tracker.ts'
 
 export type TranslationId = 'none' | 'fr' | 'en'
@@ -66,12 +67,12 @@ export function openLink(onMessage: (m: LinkMessage) => void): Link {
       setTimeout(connect, 2000)
     }
   }
-  fetch('/lan.json')
-    .then((r) => (r.ok ? r.json() : null))
-    .then((j: { lan?: boolean } | null) => {
+  // without a key there is no relay to join, so the hosted site asks for nothing
+  if (key) {
+    void getJson<{ lan?: boolean }>('/lan.json', () => !closed).then((j) => {
       if (j?.lan) connect()
     })
-    .catch(() => {})
+  }
   return {
     send(message) {
       channel?.postMessage(message)

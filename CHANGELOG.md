@@ -6,6 +6,7 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [0.5.2] - 2026-12-24
 ### Fixed
+- **The display fell further and further behind on a computer that needs more than 1.5 seconds for a window.** The sound waited in the queue of the recogniser, which went through it 1.5 seconds at a time: at 3 seconds for a window, the display followed the imam at half his speed. The recogniser now always gets the latest 8 seconds. `npm run eval` did not show it, because it always gives the sound of the moment (#26).
 - **Through an echo, the display could wait for the whole prayer** (#24). When nobody chose the place, Ar-Rahman was never found. The tracker now adds up what several windows say: each one leaves a few words that fit many verses, but only the true place goes on fitting. Ar-Rahman is found after 20 seconds.
 - The next surah after Al-Fatiha, and the next Al-Fatiha itself, are recognised from several unclear windows in the same way.
 - Two nearly identical verses could be taken for each other when the display had just started: 19:14 was shown as 19:32 (Warsh numbering). A long move is now compared with the whole text, not only with verses that share two words in a row.

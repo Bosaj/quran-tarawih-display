@@ -1,4 +1,5 @@
 /** Speech sources. Each gives the tracker a rolling window of the words heard most recently. */
+import { Listener, SAMPLE_RATE } from './listener.ts'
 
 export type EngineId = 'local' | 'speech' | 'demo'
 
@@ -17,8 +18,6 @@ export interface Recognizer {
   start(events: RecognizerEvents): Promise<void>
   stop(): void
 }
-
-const SAMPLE_RATE = 16000
 
 /** Average down to 16 kHz, whatever rate the sound card runs at. */
 export function downsample(input: Float32Array, rate: number): Float32Array {
@@ -57,12 +56,19 @@ export class LocalRecognizer implements Recognizer {
     }
     const worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' })
     this.worker = worker
+    const listener = new Listener((audio) => worker.postMessage({ type: 'audio', audio }, [audio.buffer]))
     worker.onmessage = (e: MessageEvent<{ type: string; progress?: number; text?: string; ms?: number }>) => {
       const m = e.data
       if (m.type === 'progress') events.loading(m.progress ?? 0)
-      if (m.type === 'ready') events.loading(null)
-      if (m.type === 'text' && m.text) events.text(m.text)
-      if (m.type === 'time' && m.ms) events.time?.(m.ms)
+      if (m.type === 'ready') {
+        events.loading(null)
+        listener.free()
+      }
+      if (m.type === 'done') {
+        listener.free()
+        events.time?.(m.ms ?? 0)
+        if (m.text) events.text(m.text)
+      }
       if (m.type === 'failed') events.error('model')
     }
     worker.postMessage({ type: 'init' })
@@ -75,8 +81,7 @@ export class LocalRecognizer implements Recognizer {
       let sum = 0
       for (const v of e.data) sum += v * v
       events.level(Math.min(1, Math.sqrt(sum / e.data.length) * 6))
-      const pcm = downsample(e.data, context.sampleRate)
-      worker.postMessage({ type: 'audio', pcm }, [pcm.buffer])
+      listener.push(downsample(e.data, context.sampleRate))
     }
     source.connect(capture)
     await context.resume()

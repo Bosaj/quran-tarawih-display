@@ -77,7 +77,7 @@ Measured with `npm run eval`: real recitations from [EveryAyah](https://everyaya
 
 `e2e/mic.mjs` checks the same chain in a real browser: a Warsh recitation played into Chromium's microphone goes through the AudioWorklet, the Web Worker and the model on WebAssembly, and the display window follows it. On the same laptop in Chromium, a window takes about 1.4 s with several processor cores and 4 to 9 s with one, which is too slow to follow the imam.
 
-**A mosque, rehearsed on one computer:** the same script, with an echo of 2 seconds, noise and a poor microphone added to Al-Mulk, and the display and the phone connected over the network as separate devices. The display took 102 s to show its first verse, 67:3, then showed every verse in order from there, and the phone could hide it and show it again.
+**A mosque, rehearsed on one computer:** the same script, with an echo of 2 seconds, noise and a poor microphone added. With Ar-Rahman, and nobody choosing the place, the first verse, 55:6, showed after 36 s. Every verse followed in order up to 55:13, where the measure stopped, each 4 to 8 seconds after the imam began it, although the computer was busy at first and needed 2.7 seconds for a window instead of 1.4. In another run it needed more than 3, and the technician's page said so. With v0.5.0 and Al-Mulk, the display and a phone were also connected over the network as separate devices, and the phone could hide the display and show it again.
 
 The same simulated hall, measured with `EVAL_ROOM=mosque npm run eval`. The second column is for a technician who left **Detect automatically**, the third for one who chose the surah and verse (`EVAL_PLACE=1`):
 
@@ -106,7 +106,7 @@ Everything wrong in this table is the display waiting on a verse too long, not j
 
 With the echo, half of the starts needed at most 6 to 24 seconds, depending on the recitation, and one in ten more than 14 to 50. Without it, 2 to 16 and 10 to 24. These recordings also served to adjust the tracker, except Al-Qamar, so expect a little less from a voice it has not met.
 
-**A slow computer.** The technician's page warns when a window takes more than 3 seconds. Slower computers were simulated on the same recordings with the echo, counting the time they take to answer:
+**A slow computer.** The technician's page warns when a window takes more than 3 seconds. Before v0.5.2 the sound waited in a queue on such a computer, and the display fell further and further behind. Now the recogniser always gets the latest 8 seconds. Slower computers were simulated that way on the same recordings with the echo, counting the time they take to answer:
 
 | Time for one window | Display wrong, by more than one verse |
 |---|---|
@@ -135,7 +135,9 @@ The printed Mushaf remains the reference. If you find an error, please open an i
 ## Architecture
 
 ```
-microphone → AudioWorklet → Web Worker (Quran Whisper, onnxruntime-web)
+microphone → AudioWorklet → src/lib/listener.ts: keeps the last 8 seconds
+                                     ↓ when the worker is free
+                       Web Worker (Quran Whisper, onnxruntime-web)
                                      ↓ words heard in the last 8 seconds
                        src/lib/tracker.ts: places them in the text
                                      ↓ ayah + word
@@ -149,6 +151,7 @@ src/lib/tracker.ts     the matcher: follow, hold, Al-Fatiha, refrains, repeats
 src/lib/locator.ts     finds the place by adding up several windows, when one is not enough
 src/lib/pace.ts        tells whether the computer keeps up with the imam
 src/lib/recognizers.ts local model, browser speech, demo
+src/lib/listener.ts    the last 8 seconds of sound, sent when the model is free
 src/lib/whisper.worker.ts  the model, on the processor (WebAssembly, several cores)
 src/lib/engine.ts      recogniser → tracker → screen state, manual corrections
 src/lib/link.ts        keeps the windows and remotes in step

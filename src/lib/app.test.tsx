@@ -361,10 +361,10 @@ describe("The technician's page", () => {
     const answer = (data: unknown) => act(() => worker!.onmessage!({ data }))
     answer({ type: 'ready' })
     expect(screen.queryByText(STRINGS.en.slow)).toBeNull()
-    for (let i = 0; i < 3; i++) answer({ type: 'time', ms: 4200 })
+    for (let i = 0; i < 3; i++) answer({ type: 'done', ms: 4200 })
     expect(screen.getByText(STRINGS.en.slow)).toBeInTheDocument()
     expect(screen.getByTestId('screen-idle')).not.toHaveTextContent('slow') // the picture sent to the mosque
-    for (let i = 0; i < 3; i++) answer({ type: 'time', ms: 1200 })
+    for (let i = 0; i < 3; i++) answer({ type: 'done', ms: 1200 })
     expect(screen.queryByText(STRINGS.en.slow)).toBeNull()
   })
 

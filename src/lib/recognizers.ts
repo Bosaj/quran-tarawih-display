@@ -8,6 +8,8 @@ export interface RecognizerEvents {
   loading(progress: number | null): void
   /** Sound level 0..1 for the meter. */
   level(value: number): void
+  /** Milliseconds this device took to understand one window. */
+  time?(ms: number): void
   error(kind: 'mic' | 'speech' | 'model'): void
 }
 
@@ -55,11 +57,12 @@ export class LocalRecognizer implements Recognizer {
     }
     const worker = new Worker(new URL('./whisper.worker.ts', import.meta.url), { type: 'module' })
     this.worker = worker
-    worker.onmessage = (e: MessageEvent<{ type: string; progress?: number; text?: string }>) => {
+    worker.onmessage = (e: MessageEvent<{ type: string; progress?: number; text?: string; ms?: number }>) => {
       const m = e.data
       if (m.type === 'progress') events.loading(m.progress ?? 0)
       if (m.type === 'ready') events.loading(null)
       if (m.type === 'text' && m.text) events.text(m.text)
+      if (m.type === 'time' && m.ms) events.time?.(m.ms)
       if (m.type === 'failed') events.error('model')
     }
     worker.postMessage({ type: 'init' })

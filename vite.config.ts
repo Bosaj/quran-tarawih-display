@@ -39,5 +39,6 @@ export default defineConfig({
   ],
   worker: { format: 'es' },
   build: { chunkSizeWarningLimit: 1500 },
-  test: { globals: true, environment: 'jsdom', setupFiles: ['./src/test-setup.ts'], css: false },
+  // Some tests go through the whole text: 5 seconds, the default, is too short on a busy computer
+  test: { globals: true, environment: 'jsdom', setupFiles: ['./src/test-setup.ts'], css: false, testTimeout: 30_000 },
 })

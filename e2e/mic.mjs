@@ -2,6 +2,7 @@
 // Web Worker → Quran Whisper (onnxruntime-web) → tracker → display window. Downloads the model once.
 //   URL=... CHROME=... WAV=recitation.wav EXPECT=67 node e2e/mic.mjs
 // Make the WAV with ffmpeg at 48 kHz mono, from EveryAyah files. Audio is not kept in the repo.
+// RIWAYA=hafs for a recitation in Hafs. It also tells when the technician is warned of a slow computer.
 //
 // A whole mosque: with URL set to the technician's link of `npm run lan` and SCREEN to its "TV or Raspberry Pi"
 // link, the display and a phone remote are separate devices on the network, and only the relay joins them.
@@ -38,6 +39,7 @@ const [screen] = process.env.SCREEN
 const phone = process.env.SCREEN ? await device(process.env.SCREEN.replace(/#.*/, '#/remote'), { width: 390, height: 844 }) : null
 await screen.waitForLoadState('networkidle')
 await panel.getByRole('radio', { name: /On this computer/ }).click()
+if (process.env.RIWAYA === 'hafs') await panel.getByRole('radio', { name: /Hafs/ }).click()
 const t0 = Date.now()
 await panel.getByRole('button', { name: 'Start listening' }).click()
 
@@ -46,6 +48,7 @@ let locked = null
 const seen = []
 const deadline = t0 + MINUTES * 60_000
 let heard = ''
+let slow = false
 while (Date.now() < deadline) {
   await panel.waitForTimeout(1000)
   const pct = await panel.locator('[role=progressbar]').getAttribute('aria-valuenow', { timeout: 200 }).catch(() => null)
@@ -55,6 +58,10 @@ while (Date.now() < deadline) {
   }
   const ref = await screen.locator('[data-testid=screen-ayah]').getAttribute('data-ref', { timeout: 200 }).catch(() => null)
   heard = (await panel.locator('.heard').textContent({ timeout: 200 }).catch(() => '')) ?? ''
+  const warned = (await panel.getByText('This computer is too slow').count()) > 0
+  if (warned !== slow) console.log(`${Math.round((Date.now() - t0) / 1000)}s  ${warned ? 'the technician is told that this computer is too slow' : 'this computer keeps up again'}`)
+  slow = warned
+  if (slow && (await screen.getByText('too slow').count()) > 0) errors.push('the mosque screen shows the warning')
   if (ref && ref !== seen.at(-1)) {
     seen.push(ref)
     if (!locked) locked = Math.round((Date.now() - t0) / 1000)

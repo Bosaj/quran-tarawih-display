@@ -41,6 +41,12 @@ const SCENARIOS = {
   'warsh-rakah': { riwaya: 'warsh', reciter: WARSH_A, parts: [[1, 1, 7], [2, 100, 110], [1, 1, 7], [2, 111, 118]] },
   'hafs-mulk': { riwaya: 'hafs', reciter: HAFS_A, parts: [[67, 1, 30]] },
   'hafs-rahman': { riwaya: 'hafs', reciter: HAFS_B, parts: [[55, 1, 40]] },
+  // The same sentences return in each prophet's story
+  'hafs-shuara': { riwaya: 'hafs', reciter: HAFS_A, parts: [[26, 105, 150]] },
+  // Another surah after each Al-Fatiha, as in the last rak'ahs of the night
+  'hafs-witr': { riwaya: 'hafs', reciter: HAFS_B, parts: [[1, 1, 7], [87, 1, 19], [1, 1, 7], [109, 1, 6], [1, 1, 7], [112, 1, 4]] },
+  'warsh-maryam': { riwaya: 'warsh', reciter: WARSH_A, parts: [[19, 1, 33]] },
+  'warsh-qamar': { riwaya: 'warsh', reciter: WARSH_B, parts: [[54, 9, 42]] },
 }
 
 const pad = (n) => String(n).padStart(3, '0')

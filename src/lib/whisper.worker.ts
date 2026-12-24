@@ -53,7 +53,9 @@ async function pump() {
   try {
     const audio = ring.slice(WINDOW - filled)
     if (rms(audio) >= SILENCE_RMS) {
+      const started = performance.now()
       const r = await transcribe(audio, { max_new_tokens: MAX_TOKENS })
+      postMessage({ type: 'time', ms: performance.now() - started })
       const text = (Array.isArray(r) ? r[0]?.text : r.text)?.trim()
       if (text) postMessage({ type: 'text', text })
     }

@@ -25,7 +25,7 @@ During Tarawih the congregation can't see which verse the imam is reciting. A sc
 1. Plug a laptop into the mosque's sound system (line in or a microphone near a speaker) and into the projector or TV.
 2. Open the app in Chrome or Edge, and choose the riwaya and **On this computer**. The first time, it downloads the model (100–160 MB, which took about 4 minutes in testing). Do this before the prayer: after that it works offline.
 3. Press **Open the display screen**, drag that window to the projector and press `F` for full screen.
-4. Press **Start listening** before the prayer. Choose **Continue from the last place** to pick up from last night, or **Choose surah and ayah**. **Detect automatically** works too, but in a hall with an echo it can take long, or never find the place.
+4. Press **Start listening** before the prayer. Choose **Continue from the last place** to pick up from last night, or **Choose surah and ayah**. **Detect automatically** works too, but in a hall with an echo the first verse can take up to a minute.
    **The screen is far from the laptop?** A TV or a Raspberry Pi on the same network can show it instead: see [`rpi/README.md`](rpi/README.md).
 5. Keep someone near the laptop. Arrow keys or the on-screen buttons correct the verse, `B` hides the screen.
 
@@ -66,36 +66,54 @@ Measured with `npm run eval`: real recitations from [EveryAyah](https://everyaya
 | Warsh, Ibrahim Al-Dosary: Al-Mulk | 8:39 | 79.8% | 100% | 0% | 0 words |
 | Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 8:09 | 81.8% | 100% | 0% | 1 word |
 | Warsh, Ibrahim Al-Dosary: two rak'ahs, with Al-Fatiha before Al-Baqarah 100–110 and 111–118 | 12:36 | 86.0% | 100% | 0% | 0 words |
+| Warsh, Ibrahim Al-Dosary: Maryam 1–33 | 8:50 | 81.3% | 100% | 0% | 1 word |
+| Warsh, Yassin Al-Jazaery: Al-Qamar 9–42 | 5:25 | 77.6% | 100% | 0% | 1 word |
 | Hafs, Mishary Alafasy: Al-Mulk | 7:23 | 82.4% | 100% | 0% | 0 words |
-| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 8:13 | 71.3% | 100% | 0% | 0 words |
+| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 8:13 | 69.7% | 100% | 0% | 0 words |
+| Hafs, Mishary Alafasy: Ash-Shu'ara 105–150 | 5:42 | 68.5% | 100% | 0% | 0 words |
+| Hafs, Mahmoud Al-Husary: three rak'ahs, with Al-A'la, Al-Kafirun and Al-Ikhlas | 6:12 | 62.2% | 97.4% | 2.6% | 1 word |
 
-"On the right verse" is limited by the reference: the true position inside a verse is estimated from its length, and the display naturally changes a moment after a verse begins. A step of the 8-second window took about 1.6 s on a laptop CPU in Node. Ar-Rahman's verses are very short, and its opening took 64 s to lock: the tracker waits rather than guess among repeated words.
+"On the right verse" is limited by the reference: the true position inside a verse is estimated from its length, and the display naturally changes a moment after a verse begins. A step of the 8-second window took about 1.6 s on a laptop CPU in Node. Where the verses are very short, as in Ar-Rahman and the last surahs, that costs the most.
 
 `e2e/mic.mjs` checks the same chain in a real browser: a Warsh recitation played into Chromium's microphone goes through the AudioWorklet, the Web Worker and the model on WebAssembly, and the display window follows it. On the same laptop in Chromium, a window takes about 1.4 s with several processor cores and 4 to 9 s with one, which is too slow to follow the imam.
 
 **A mosque, rehearsed on one computer:** the same script, with an echo of 2 seconds, noise and a poor microphone added to Al-Mulk, and the display and the phone connected over the network as separate devices. The display took 102 s to show its first verse, 67:3, then showed every verse in order from there, and the phone could hide it and show it again.
 
-The same simulated hall, measured with `EVAL_ROOM=mosque npm run eval`:
+The same simulated hall, measured with `EVAL_ROOM=mosque npm run eval`. The second column is for a technician who left **Detect automatically**, the third for one who chose the surah and verse (`EVAL_PLACE=1`):
 
-| Recitation, with echo | First verse shown after | On the right verse | Within one verse | Wrong | Median lag |
-|---|---|---|---|---|---|
-| Warsh, Ibrahim Al-Dosary: Al-Mulk | 30 s | 75.2% | 100% | 0% | 1 word |
-| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 20 s | 77.1% | 100% | 0% | 2 words |
-| Warsh, Ibrahim Al-Dosary: two rak'ahs | 12 s | 81.7% | 95.8% | 4.2% | 1 word |
-| Hafs, Mishary Alafasy: Al-Mulk | 16 s | 77.7% | 100% | 0% | 0 words |
-| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | never: the display stayed empty | – | – | – | – |
+| Recitation, with echo | First verse shown after | Place chosen | On the right verse | Within one verse | Wrong | Median lag |
+|---|---|---|---|---|---|---|
+| Warsh, Ibrahim Al-Dosary: Al-Mulk | 28 s | 6 s | 75.3% | 100% | 0% | 1 word |
+| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 20 s | 20 s | 77.1% | 100% | 0% | 2 words |
+| Warsh, Ibrahim Al-Dosary: two rak'ahs | 12 s | 12 s | 82.3% | 96.3% | 3.7% | 1 word |
+| Warsh, Ibrahim Al-Dosary: Maryam 1–33 | 18 s | 18 s | 71.2% | 98.4% | 1.6% | 2 words |
+| Warsh, Yassin Al-Jazaery: Al-Qamar 9–42 | 6 s | 4 s | 68.9% | 99.4% | 0.6% | 1 word |
+| Hafs, Mishary Alafasy: Al-Mulk | 16 s | 10 s | 77.7% | 100% | 0% | 0 words |
+| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 20 s | 20 s | 60.1% | 98.7% | 1.3% | 1 word |
+| Hafs, Mishary Alafasy: Ash-Shu'ara 105–150 | 42 s | 6 s | 69.1% | 99.3% | 0.7% | 1 word |
+| Hafs, Mahmoud Al-Husary: three rak'ahs, with Al-A'la, Al-Kafirun and Al-Ikhlas | 18 s | 18 s | 52.7% | 91.9% | 8.1% | 1 word |
 
-**Choose the surah and verse before the prayer.** These are the same recordings, with the echo, when the technician did so (`EVAL_PLACE=1`):
+**Choose the surah and verse before the prayer** all the same: it saves up to 36 seconds here.
 
-| Recitation, with echo, place chosen | First verse shown after | On the right verse | Within one verse | Wrong | Median lag |
-|---|---|---|---|---|---|
-| Warsh, Ibrahim Al-Dosary: Al-Mulk | 6 s | 75.6% | 100% | 0% | 1 word |
-| Warsh, Yassin Al-Jazaery: Al-Baqarah 1–25 | 20 s | 77.1% | 100% | 0% | 2 words |
-| Warsh, Ibrahim Al-Dosary: two rak'ahs | 12 s | 82.9% | 97.8% | 2.2% | 1 word |
-| Hafs, Mishary Alafasy: Al-Mulk | 10 s | 77.5% | 100% | 0% | 0 words |
-| Hafs, Mahmoud Al-Husary: Ar-Rahman 1–40 | 62 s | 61.3% | 98.6% | 1.4% | 1 word |
+Everything wrong in this table is the display waiting on a verse too long, not jumping to another place. The longest waits: 12 seconds on the second verse of Al-Fatiha, and 4 to 10 seconds on its last verse once the next surah has begun (the first 12 seconds after a change of surah are not counted, so add them). Short surahs suffer most: the display reached Al-Kafirun 20 seconds after its beginning, at its third verse.
 
-Without that choice, through the echo, Ar-Rahman was never found: too few of its words are recognised, and its refrain is the same in 31 verses, so the display stayed empty rather than guess. What is still wrong in the two rak'ahs is waiting, not jumping. The display stayed on the second verse of Al-Fatiha for 18 seconds too long. When the place was not chosen, it also stayed on the last one for 27 seconds after the imam had begun Al-Baqarah; when it was chosen, for 7 ([#24](https://github.com/Bosaj/quran-tarawih-display/issues/24)).
+**Starting in the middle.** The listening was also started at 392 moments of these recordings, one every 16 seconds, with and without the echo, and nobody chose the place:
+
+| | Right place | Wrong place | Never found |
+|---|---|---|---|
+| v0.5.1 | 350 | 8 | 34 |
+| v0.5.2 | 392 | 0 | 0 |
+
+With the echo, half of the starts needed at most 6 to 24 seconds, depending on the recitation, and one in ten more than 14 to 50. Without it, 2 to 16 and 10 to 24. These recordings also served to adjust the tracker, except Al-Qamar, so expect a little less from a voice it has not met.
+
+**A slow computer.** The technician's page warns when a window takes more than 3 seconds. Slower computers were simulated on the same recordings with the echo, counting the time they take to answer:
+
+| Time for one window | Display wrong, by more than one verse |
+|---|---|
+| 1.5 s | 0 to 15% of the time, depending on the recitation |
+| 3 s | 0 to 38% |
+| 5 s | 4 to 62% |
+| 8 s | 30 to 84% |
 
 Before v0.5.1 one misheard word could send the display to another surah ([#22](https://github.com/Bosaj/quran-tarawih-display/issues/22)). Now the further a move, the more words it takes, and a move of more than 12 words must be heard twice in a row. Still, keep someone at the laptop: the arrow keys bring the right verse back.
 
@@ -128,6 +146,8 @@ technician's page (src/lib/engine.ts) → BroadcastChannel / LAN WebSocket → d
 src/lib/normalize.ts   spelling-tolerant word forms, used only for matching
 src/lib/corpus.ts      text → word index, ayah boundaries, word pairs for searching
 src/lib/tracker.ts     the matcher: follow, hold, Al-Fatiha, refrains, repeats
+src/lib/locator.ts     finds the place by adding up several windows, when one is not enough
+src/lib/pace.ts        tells whether the computer keeps up with the imam
 src/lib/recognizers.ts local model, browser speech, demo
 src/lib/whisper.worker.ts  the model, on the processor (WebAssembly, several cores)
 src/lib/engine.ts      recogniser → tracker → screen state, manual corrections

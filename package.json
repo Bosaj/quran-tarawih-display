@@ -1,6 +1,6 @@
 {
   "name": "quran-tarawih-display",
-  "version": "0.5.1",
+  "version": "0.5.2",
   "private": true,
   "type": "module",
   "description": "Shows the verse the imam is reciting, live on the mosque screen during Tarawih.",

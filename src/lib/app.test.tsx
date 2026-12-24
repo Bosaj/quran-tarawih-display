@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { readFileSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { App } from '../App.tsx'
@@ -92,6 +92,19 @@ describe('Engine', () => {
     expect(rec.stopped).toBe(true)
     expect(engine.view.listening).toBe(false)
     expect(engine.view.screen.status).toBe('idle')
+  })
+
+  it('tells the technician that the computer is too slow, and never the mosque screen', async () => {
+    const { engine, rec } = await started()
+    const before = JSON.stringify(engine.view.screen)
+    for (let i = 0; i < 3; i++) rec.events!.time!(5000)
+    expect(engine.view.slow).toBe(true)
+    expect(JSON.stringify(engine.view.screen)).toBe(before)
+    for (let i = 0; i < 5; i++) rec.events!.time!(1500)
+    expect(engine.view.slow).toBe(false)
+    for (let i = 0; i < 5; i++) rec.events!.time!(5000)
+    engine.stop()
+    expect(engine.view.slow).toBe(false)
   })
 
   it('reports recogniser errors and stops', async () => {
@@ -294,5 +307,73 @@ describe('A screen of its own (#3)', () => {
       for (const k of Object.keys(c)) if (k !== 'bg') expect(contrast(c[k]!, c.bg!), `${c.bg} ${k}`).toBeGreaterThan(4.5)
       expect(contrast(c.read!, c.bg!)).toBeGreaterThan(contrast(c.ahead!, c.bg!))
     }
+  })
+})
+
+describe("The technician's page", () => {
+  /** Stands for the recogniser's worker: the test says what it answers. */
+  let worker: { onmessage?: (e: { data: unknown }) => void } | null = null
+  beforeEach(() => {
+    localStorage.clear()
+    localStorage.setItem('tarawih:lang', JSON.stringify('en'))
+    vi.stubGlobal('fetch', async (path: string) => new Response(readFileSync(`public${path}`)))
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage?: (e: { data: unknown }) => void
+        constructor() {
+          worker = this
+        }
+        postMessage() {}
+        terminate() {}
+      },
+    )
+    vi.stubGlobal(
+      'AudioContext',
+      class {
+        sampleRate = 16000
+        audioWorklet = { addModule: async () => {} }
+        createMediaStreamSource = () => ({ connect: () => {} })
+        resume = async () => {}
+        close = async () => {}
+      },
+    )
+    vi.stubGlobal(
+      'AudioWorkletNode',
+      class {
+        port = {}
+      },
+    )
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [] }), enumerateDevices: async () => [] } })
+  })
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+    delete (navigator as { mediaDevices?: unknown }).mediaDevices
+  })
+  const startButton = () => screen.getByRole('button', { name: STRINGS.en.startListening })
+
+  it('warns when the computer is too slow, and takes the warning back', async () => {
+    render(<App />)
+    await waitFor(() => expect(startButton()).toBeEnabled())
+    fireEvent.click(startButton())
+    await waitFor(() => expect(worker).not.toBeNull())
+    const answer = (data: unknown) => act(() => worker!.onmessage!({ data }))
+    answer({ type: 'ready' })
+    expect(screen.queryByText(STRINGS.en.slow)).toBeNull()
+    for (let i = 0; i < 3; i++) answer({ type: 'done', ms: 4200 })
+    expect(screen.getByText(STRINGS.en.slow)).toBeInTheDocument()
+    expect(screen.getByTestId('screen-idle')).not.toHaveTextContent('slow') // the picture sent to the mosque
+    for (let i = 0; i < 3; i++) answer({ type: 'done', ms: 1200 })
+    expect(screen.queryByText(STRINGS.en.slow)).toBeNull()
+  })
+
+  it('asks for the place before the prayer, and leads to it', async () => {
+    render(<App />)
+    await waitFor(() => expect(startButton()).toBeEnabled())
+    expect(screen.getByText(STRINGS.en.placeHint)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: STRINGS.en.startChoose }))
+    await waitFor(() => expect(screen.getByRole('combobox', { name: STRINGS.en.surah })).toHaveFocus())
+    expect(screen.queryByText(STRINGS.en.placeHint)).toBeNull()
   })
 })

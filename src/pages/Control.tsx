@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, ExternalLink, EyeOff, Laptop, Mic, Pause, Play, PlayCircle, Radio, ShieldAlert, Square, Wifi } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ExternalLink, EyeOff, Hourglass, Laptop, Mic, Pause, Play, PlayCircle, Radio, ShieldAlert, Square, Wifi } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ScreenBody } from '../components/ScreenBody.tsx'
 import type { Corpus, RiwayaId } from '../lib/corpus.ts'
@@ -63,6 +63,7 @@ export function Control({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
   const corpus = useCorpus(riwaya)
   const [view, setView] = useState<EngineView | null>(null)
   const link = useRef<Link | null>(null)
+  const surahSelect = useRef<HTMLSelectElement>(null)
   const engine = useMemo(() => new Engine(setView), [])
   const current = view ?? engine.view
 
@@ -108,6 +109,11 @@ export function Control({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
     else if (startMode === 'choose') engine.expect(chosenIndex())
     else engine.expect(null)
     void engine.start(engineId === 'local' ? new LocalRecognizer(deviceId) : engineId === 'speech' ? new SpeechRecognizer() : new DemoRecognizer())
+  }
+
+  const choosePlace = () => {
+    setStartMode('choose')
+    requestAnimationFrame(() => surahSelect.current?.focus())
   }
 
   const openScreen = () => window.open(`${location.pathname}#/screen`, 'tarawih-screen', 'popup,width=1280,height=720')
@@ -167,6 +173,25 @@ export function Control({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
                 <ShieldAlert aria-hidden size={18} className="shrink-0" />
                 {errorText}
               </p>
+            )}
+            {current.slow && (
+              <p className="notice notice-strong" role="alert">
+                <Hourglass aria-hidden size={18} className="shrink-0" />
+                {t.slow}
+              </p>
+            )}
+            {!current.listening && startMode === 'auto' && engineId !== 'demo' && (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <p className="min-w-48 flex-1 text-[13px] text-ink-2">{t.placeHint}</p>
+                {progress && (
+                  <button type="button" className="btn" onClick={() => setStartMode('continue')}>
+                    {t.startContinue}
+                  </button>
+                )}
+                <button type="button" className="btn" onClick={choosePlace} disabled={!corpus}>
+                  {t.startChoose}
+                </button>
+              </div>
             )}
             <div className="flex flex-wrap gap-2">
               {current.listening ? (
@@ -271,6 +296,7 @@ export function Control({ lang, setLang }: { lang: Lang; setLang: (l: Lang) => v
                   <label className="select-wrap">
                     <span className="sr-only">{t.surah}</span>
                     <select
+                      ref={surahSelect}
                       value={chosenSurah}
                       onChange={(e) => {
                         setChosenSurah(Number(e.target.value))

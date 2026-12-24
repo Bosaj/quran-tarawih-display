@@ -1,5 +1,6 @@
 import type { Corpus } from './corpus.ts'
 import { INITIAL_SCREEN, type Command, type ScreenState } from './link.ts'
+import { Pace } from './pace.ts'
 import type { Recognizer } from './recognizers.ts'
 import { AyahTracker } from './tracker.ts'
 import { readStored, writeStored } from './useStored.ts'
@@ -14,6 +15,8 @@ export interface EngineView {
   heard: string
   confidence: number
   error: 'mic' | 'speech' | 'model' | null
+  /** This computer is too slow to follow the imam. For the technician only: the mosque screen never shows it. */
+  slow: boolean
 }
 
 export interface Progress {
@@ -33,7 +36,7 @@ export class Engine {
   private recognizer: Recognizer | null = null
   private frozen = false
   private readonly onChange: (v: EngineView) => void
-  view: EngineView = { screen: INITIAL_SCREEN, listening: false, loading: null, preparing: false, level: 0, heard: '', confidence: 0, error: null }
+  view: EngineView = { screen: INITIAL_SCREEN, listening: false, loading: null, preparing: false, level: 0, heard: '', confidence: 0, error: null, slow: false }
 
   constructor(onChange: (v: EngineView) => void) {
     this.onChange = onChange
@@ -70,12 +73,17 @@ export class Engine {
     this.stop()
     this.recognizer = recognizer
     this.frozen = false
-    this.update({ listening: true, preparing: true, loading: null, error: null, heard: '' })
+    const pace = new Pace()
+    this.update({ listening: true, preparing: true, loading: null, error: null, heard: '', slow: false })
     this.screen({ status: 'searching' })
     await recognizer.start({
       text: (text) => this.onText(text),
       loading: (progress) => this.update({ loading: progress, preparing: progress === null ? false : this.view.preparing }),
       level: (level) => this.update({ level, preparing: this.view.loading === null ? false : this.view.preparing }),
+      time: (ms) => {
+        const slow = pace.add(ms)
+        if (slow !== this.view.slow) this.update({ slow })
+      },
       error: (error) => {
         this.stop()
         this.update({ error })
@@ -86,7 +94,7 @@ export class Engine {
   stop() {
     this.recognizer?.stop()
     this.recognizer = null
-    this.update({ listening: false, preparing: false, loading: null, level: 0 })
+    this.update({ listening: false, preparing: false, loading: null, level: 0, slow: false })
     this.screen({ status: 'idle' })
   }
 

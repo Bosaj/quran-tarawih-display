@@ -434,6 +434,15 @@ select option {
   line-height: 1.5;
   color: var(--color-ink-2);
 }
+/* Something the technician must act on now */
+.notice-strong {
+  border-color: var(--gold);
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.notice-strong svg {
+  color: var(--gold);
+}
 .heard {
   max-height: 3.4em;
   overflow: hidden;

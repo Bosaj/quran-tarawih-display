@@ -27,17 +27,26 @@ export function words(text: string): string[] {
     .filter(Boolean)
 }
 
+/** One line of the distance table, reused: a search of the whole text compares thousands of words. */
+let line = new Uint16Array(32)
+
 function editDistance(a: string, b: string): number {
   if (a === b) return 0
-  let prev = Array.from({ length: b.length + 1 }, (_, i) => i)
+  if (line.length <= b.length) line = new Uint16Array(b.length * 2)
+  for (let j = 0; j <= b.length; j++) line[j] = j
   for (let i = 1; i <= a.length; i++) {
-    const row = [i]
+    const letter = a.charCodeAt(i - 1)
+    let diagonal = i - 1
+    let left = i
+    line[0] = i
     for (let j = 1; j <= b.length; j++) {
-      row[j] = Math.min((prev[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (prev[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1))
+      const up = line[j]!
+      left = Math.min(up + 1, left + 1, diagonal + (letter === b.charCodeAt(j - 1) ? 0 : 1))
+      line[j] = left
+      diagonal = up
     }
-    prev = row
   }
-  return prev[b.length] ?? 0
+  return line[b.length]!
 }
 
 /** Similarity of two skeleton words, 0..1. */

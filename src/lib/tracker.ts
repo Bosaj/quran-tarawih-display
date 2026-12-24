@@ -1,4 +1,5 @@
 import type { Corpus } from './corpus.ts'
+import { Locator, type Place } from './locator.ts'
 import { similarity, words as toWords } from './normalize.ts'
 
 /**
@@ -55,11 +56,31 @@ const JUMP_BACK_WORDS = 5
 const FIND_SCORE = 0.66
 const FIND_WORDS = 5
 const MARGIN = 0.06
+/** The same when the winner is not where the recitation was: a common phrase differs by one word from place to place. */
+const MARGIN_FAR = 0.15
 const NEAR_BONUS = 0.08
 const NEAR_WORDS = 400
 const LOST_AFTER = 3
 const FATIHA_WORDS = 3
 const FATIHA_SCORE = 0.7
+/**
+ * Proof needed by the search that adds up several windows (locator.ts). Measured so that it stays silent on
+ * random words and on ordinary Arabic, yet finds a recitation through a strong echo.
+ */
+const PLACE_VALUE = 4
+const PLACE_MARGIN = 3
+/** The same against another verse of the same passage. A refrain leaves less, and the mistake would be small. */
+const PLACE_MARGIN_NEAR = 0.5
+const PLACE_SHARE = 0.3
+const PLACE_SPAN = 4
+const PLACE_NOW = 1
+/** The same to go on within Al-Fatiha: 25 words, recited in order. */
+const OPENING_SHARE = 0.35
+const OPENING_NOW = 0.8
+/** And to recognise that it has begun: it must also explain what was heard better than any other place. */
+const BEGIN_VALUE = 3.5
+const BEGIN_MARGIN = 2
+const BEGIN_SHARE = 0.28
 
 /** Words said aloud in prayer that are not part of the running recitation. */
 const FILLERS = [
@@ -165,6 +186,12 @@ export class AyahTracker {
   private misses = 0
   /** Where the last words pointed, when that was too far to believe at once; -1 otherwise. */
   private pending = -1
+  /** The place that the search over several windows named last, or -1. It must name it twice in a row. */
+  private claim = -1
+  private readonly locator: Locator
+  /** The same search kept to Al-Fatiha: 25 words, so little proof is needed, and it is certain to come. */
+  private readonly opening: Locator
+  private openingClaim = -1
   private confidence = 0
   private status: TrackerStatus = 'searching'
   private lastKey = ''
@@ -174,6 +201,8 @@ export class AyahTracker {
   constructor(corpus: Corpus) {
     this.corpus = corpus
     this.fatihaEnd = (corpus.ayahStart[corpus.surahStart[2] ?? 0] ?? 0) - 1
+    this.locator = new Locator(corpus, this.fatihaEnd + 1)
+    this.opening = new Locator(corpus, 0, this.fatihaEnd + 1)
   }
 
   get state(): TrackerState {
@@ -188,6 +217,7 @@ export class AyahTracker {
     this.confidence = 1
     this.misses = 0
     this.pending = -1
+    this.forget()
     this.lastKey = ''
   }
 
@@ -204,6 +234,7 @@ export class AyahTracker {
     this.confidence = 0
     this.misses = 0
     this.pending = -1
+    this.forget()
     this.lastKey = ''
   }
 
@@ -213,7 +244,9 @@ export class AyahTracker {
     const key = heard.join(' ')
     if (key === this.lastKey || heard.length === 0) return this.state
     this.lastKey = key
+    const inOpening = this.inFatiha(this.pos) ? this.opening.hear(heard) : undefined
     if (this.pos >= 0 && this.follow(heard)) return this.state
+    if (inOpening && this.goOnInFatiha(inOpening)) return this.state
     if (this.pos < 0 && this.anchor >= 0) {
       const fit = fitWindow(this.corpus, heard, this.anchor - 4, this.anchor + AHEAD, this.anchor)
       if (fit.score >= FOLLOW_SCORE && fit.matched >= FOLLOW_WORDS + 1) {
@@ -222,7 +255,9 @@ export class AyahTracker {
       }
     }
     if (this.findFatiha(heard)) return this.state
-    if (heard.length >= FIND_WORDS) this.find(heard)
+    const place = this.locator.hear(heard)
+    if (heard.length >= FIND_WORDS && this.find(heard)) return this.state
+    this.addUp(place, inOpening === undefined ? this.opening.hear(heard) : null)
     return this.state
   }
 
@@ -291,6 +326,15 @@ export class AyahTracker {
     return false
   }
 
+  /** In Al-Fatiha, words too garbled to follow one window at a time still add up. Only ever forward. */
+  private goOnInFatiha(place: Place): boolean {
+    const sure = place.pos > this.pos && place.pos - this.pos <= CLOSE && place.share >= OPENING_SHARE && place.now >= OPENING_NOW
+    const again = sure && this.openingClaim > this.pos && Math.abs(place.pos - this.openingClaim) <= CLOSE
+    this.openingClaim = sure ? place.pos : -1
+    if (again) this.settle(place)
+    return again
+  }
+
   /**
    * Al-Fatiha opens every rak'ah and is recited slowly, so a few seconds may hold only three or four of
    * its words: too few for a whole-text search, but enough given how certain it is to come.
@@ -303,14 +347,42 @@ export class AyahTracker {
     return true
   }
 
+  /**
+   * When one window is not enough, look at what several say together: only the true place goes on fitting. It
+   * must be named twice in a row; a window that says little in between changes nothing.
+   */
+  private addUp(text: Place | null, opening: Place | null) {
+    const begins =
+      opening && opening.value >= BEGIN_VALUE && opening.value - (text?.value ?? 0) >= BEGIN_MARGIN && opening.share >= BEGIN_SHARE && opening.span >= PLACE_SPAN && opening.now >= PLACE_NOW
+    if (begins && this.openingClaim >= 0) return this.settle(opening)
+    this.openingClaim = begins ? opening.pos : -1
+    if (!text) return
+    const known = this.claim >= 0 && Math.abs(text.pos - this.claim) <= CLOSE
+    const sure =
+      text.value >= PLACE_VALUE && text.value - text.stranger >= PLACE_MARGIN && text.value - text.rival >= PLACE_MARGIN_NEAR && text.share >= PLACE_SHARE && text.span >= PLACE_SPAN && text.now >= PLACE_NOW
+    if (sure && known) return this.settle(text)
+    if (sure || !known) this.claim = sure ? text.pos : -1
+  }
+
+  private settle(place: Place) {
+    this.moveTo({ start: place.pos, end: place.pos, score: place.share, matched: 0 })
+  }
+
+  private forget() {
+    this.claim = -1
+    this.openingClaim = -1
+    this.locator.reset()
+    this.opening.reset()
+  }
+
   /** Search the whole text. Only moves on a clear winner. */
-  private find(heard: string[]) {
+  private find(heard: string[]): boolean {
     const { pairs } = this.corpus
     const seeds = new Set<number>()
     for (let i = 0; i + 1 < heard.length; i++) {
       for (const p of pairs.get(`${heard[i]} ${heard[i + 1]}`) ?? []) seeds.add(Math.floor((p - i) / 8) * 8)
     }
-    if (seeds.size === 0) return
+    if (seeds.size === 0) return false
     const near = this.anchor >= 0 ? this.anchor : this.pos
     const fits: (Fit & { value: number })[] = []
     for (const seed of seeds) {
@@ -322,15 +394,21 @@ export class AyahTracker {
     }
     fits.sort((a, b) => b.value - a.value)
     const best = fits[0]
-    if (!best || best.score < FIND_SCORE || best.matched < FIND_WORDS) return
+    if (!best || best.score < FIND_SCORE || best.matched < FIND_WORDS) return false
     const rival = fits.find((f) => Math.abs(f.end - best.end) > 30)
-    if (rival && best.value - rival.value < MARGIN) return // the same words occur elsewhere: wait for more
+    if (rival && best.value - rival.value < (best.value > best.score ? MARGIN : MARGIN_FAR)) return false // the same words occur elsewhere: wait for more
+    // Only verses that share two words in a row were compared. A nearly identical one may have been left out.
+    if (best.value === best.score && this.locator.fitsBetterElsewhere(best.end)) return false
     this.moveTo(best)
+    return true
   }
 
   private moveTo(fit: Fit) {
     this.pos = fit.end
-    if (!this.inFatiha(fit.end)) this.anchor = fit.end
+    if (!this.inFatiha(fit.end)) {
+      this.anchor = fit.end
+      this.forget()
+    }
     this.status = 'locked'
     this.confidence = fit.score
     this.misses = 0

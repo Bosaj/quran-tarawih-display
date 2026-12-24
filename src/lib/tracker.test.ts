@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { ayahTokens, buildCorpus, type Corpus, type CorpusFile } from './corpus.ts'
 import hashes from './corpus-hashes.json'
+import { KAFIRUN, NEXT_FATIHA, RAHMAN } from './echo.fixture.ts'
 import { similarity, skeleton, words } from './normalize.ts'
 import { AyahTracker, dropFillers, fitWindow } from './tracker.ts'
 
@@ -279,5 +280,75 @@ describe('following the imam', () => {
     expect(t.state.status).toBe('locked')
     expect(ref(warsh, t.state.ayah)).toBe('18:1')
     expect(ref(warsh, recite(t, spoken(warsh, 18, 1, 2)).ayah)).toBe('18:2')
+  })
+})
+
+describe('through the echo of a large hall, when nobody chose the place (#24)', () => {
+  /** Every ayah shown, in order. */
+  const shown = (t: AyahTracker, c: Corpus, windows: string[]) => {
+    const out: string[] = []
+    for (const w of windows) {
+      t.hear(w)
+      if (t.state.ayah >= 0 && ref(c, t.state.ayah) !== out.at(-1)) out.push(ref(c, t.state.ayah))
+    }
+    return out
+  }
+
+  it('finds Ar-Rahman from windows that each say too little', () => {
+    const t = new AyahTracker(hafs)
+    const refs = shown(t, hafs, RAHMAN)
+    expect(refs.length).toBeGreaterThan(0)
+    expect(refs.every((r) => r.startsWith('55:'))).toBe(true)
+    expect(ref(hafs, t.state.ayah)).toBe('55:7') // what the imam recites 40 seconds in
+  })
+
+  it('follows the imam to a short surah after Al-Fatiha', () => {
+    const t = new AyahTracker(hafs)
+    t.jumpTo(ayahIndex(hafs, 87, 19)) // the rak'ah before
+    recite(t, spoken(hafs, 1, 2, 7))
+    expect(shown(t, hafs, KAFIRUN)).toEqual(['1:7', '109:3', '109:4'])
+  })
+
+  it('recognises the next Al-Fatiha from several garbled windows', () => {
+    const t = new AyahTracker(hafs)
+    t.jumpTo(ayahIndex(hafs, 109, 5))
+    const refs = shown(t, hafs, NEXT_FATIHA)
+    expect(refs.filter((r) => r.startsWith('1:'))[0]).toBe('1:3')
+    expect(refs.at(-1)).toBe('1:5')
+    expect(refs.every((r) => /^(1|109):/.test(r))).toBe(true)
+  })
+
+  it('is not taken in by a sentence that several surahs share', () => {
+    // Both were heard in other surahs (26:145 and 55:29), and used to show these
+    for (const [heard, wrong] of [['أَنَا أَسْأَلُكُمْ عَلَيْهِمْ أَجْرٍ إِنْ أَجْرِيَ إِلَّا عَلَى رَفِيعًا', '11:51'], ['أَلُهُ مَنْ فِي السَّمَاوَاتِ وَالْأَرْضِ', '24:41']] as const) {
+      const t = new AyahTracker(hafs)
+      t.hear(heard)
+      expect(t.state.pos, `not ${wrong}`).toBe(-1)
+    }
+  })
+
+  it('compares two nearly identical verses even when the words heard match only one of them exactly', () => {
+    // 19:14 was recited (Warsh numbering). One word was misheard as the one in 19:32, which was shown at once
+    const t = new AyahTracker(warsh)
+    t.hear('وَسَلَامٌ عَلَيَّ يَوْمَ وَلِدَايَ وَيَوْمَ يَمُورَ')
+    expect(t.state.pos).toBe(-1)
+    t.hear('وَيَوْمَ يُبْعَثُ حَيًّا وَاذْكُرْ فِي الْكِتَابِ مَرْيَمَ')
+    t.hear('وَاذْكُرْ فِي الْكِتَابِ مَرْيَمَ إِذِ انْتَبَذَتْ مِنْ أَهْلِهَا')
+    expect(ref(warsh, t.state.ayah)).toBe('19:15')
+  })
+
+  it('shows nothing while people speak before the prayer', () => {
+    const talk = words(
+      'السلام عليكم ورحمة الله وبركاته أيها الإخوة الكرام نرحب بكم في مسجدنا هذه الليلة ونسأل الله أن يتقبل منا ومنكم الصيام والقيام ' +
+        'نرجو من الجميع إغلاق الهواتف وتسوية الصفوف وترك الممرات مفتوحة لكبار السن كما نذكركم بأن درس الفقه يكون غدا بعد صلاة العصر ' +
+        'ومن أراد التبرع لإصلاح سقف المسجد فالصندوق قرب الباب وجزاكم الله خيرا وبارك في أولادكم وأهلكم والسيارة البيضاء أمام المدخل تعطل المرور',
+    )
+    for (const c of [warsh, hafs]) {
+      const t = new AyahTracker(c)
+      for (let i = 4; i <= talk.length; i++) {
+        t.hear(talk.slice(Math.max(0, i - 7), i).join(' '))
+        expect(t.state.pos, talk.slice(Math.max(0, i - 7), i).join(' ')).toBe(-1)
+      }
+    }
   })
 })
